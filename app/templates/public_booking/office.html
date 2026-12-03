@@ -8,6 +8,7 @@
       <dd class="sub">{{ view.minutes }} Minuten</dd>
     </dl>
     <p class="lead" data-booking-lead>Wählen Sie eine freie Uhrzeit. Eine Anmeldung ist nicht erforderlich.</p>
+    {% if returning %}<p class="hint" data-booking-returning>Sie haben bereits gebucht? Ihre Bestätigung finden Sie in Ihrer E-Mail. Für Änderungen wenden Sie sich bitte an das Büro{% if view.phone %} unter <a href="tel:{{ view.phone | replace(' ', '') }}">{{ view.phone }}</a>{% endif %}.</p>{% endif %}
   </div>
   <form method="post" class="card" data-booking-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

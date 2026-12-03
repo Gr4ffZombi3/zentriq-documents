@@ -2,7 +2,12 @@
 {% block title %}Termin gebucht{% endblock %}
 {% block content %}
   <div class="card" data-booking-confirmed role="status">
+    {% if when.cancelled %}
+    <p class="ok" style="color:inherit" data-booking-cancelled>Dieser Termin wurde inzwischen abgesagt oder verschoben.</p>
+    <p class="hint">Bitte wenden Sie sich an das Büro{% if view.phone %} unter <a href="tel:{{ view.phone | replace(' ', '') }}">{{ view.phone }}</a>{% endif %} oder buchen Sie einen neuen Termin.</p>
+    {% else %}
     <p class="ok"><span class="ok-icon" aria-hidden="true">✓</span>Ihr Termin ist gebucht.</p>
+    {% endif %}
     <dl class="facts">
       <dt>Datum</dt><dd>{{ when.day }}</dd>
       <dt>Uhrzeit</dt><dd>{{ when.time }} Uhr</dd>

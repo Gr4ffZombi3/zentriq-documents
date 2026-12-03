@@ -31,3 +31,17 @@ class OfficeBookingPage(TenantScopedMixin, db.Model):
     updated_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     assignee = db.relationship("User", foreign_keys=[assignee_user_id])
+
+
+class OfficeBookingAlias(TenantScopedMixin, db.Model):
+    """Fruehere Adresse des Buero-Links (/termin/<alte-adresse>). Bereits verschickte Links (E-Mail-Signatur,
+    Nachrichten) leiten dauerhaft auf die aktuelle Adresse weiter. Eine fruehere Adresse ist fuer andere Bueros
+    gesperrt, damit ein alter Link nie bei einem fremden Buero landet."""
+
+    __tablename__ = "office_booking_aliases"
+
+    id = db.Column(db.Integer, primary_key=True)
+    page_id = db.Column(db.Integer, db.ForeignKey("office_booking_pages.id", ondelete="CASCADE"), nullable=False, index=True)
+    slug = db.Column(db.String(40), nullable=False, unique=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=_now)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

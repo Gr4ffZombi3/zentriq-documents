@@ -25,7 +25,7 @@ from datetime import date, datetime, time, timedelta
 from flask import current_app, has_request_context, request
 
 from app.extensions import db
-from app.models import OfficeBookingPage, OfficeSettings, Tenant, User
+from app.models import OfficeBookingAlias, OfficeBookingPage, OfficeSettings, Tenant, User
 from app.services.customer_lock import CustomerLockTimeout, NamedLock, fresh_transaction
 from app.services.timetracking.clock import local_to_utc_naive, to_local
 from app.tenancy import bypass_tenant_scope, use_tenant_id
@@ -97,9 +97,72 @@ def _checked_slug(value, page: OfficeBookingPage | None) -> str:
         raise BookingError("Bitte eine Adresse aus Kleinbuchstaben, Ziffern und Bindestrich angeben (z. B. „heller“).")
     with bypass_tenant_scope():
         taken = OfficeBookingPage.query.filter(OfficeBookingPage.slug == slug).first()
+        alias = OfficeBookingAlias.query.filter(OfficeBookingAlias.slug == slug).first()
     if taken is not None and (page is None or taken.id != page.id):
         raise BookingError("Diese Adresse ist bereits vergeben. Bitte eine andere wählen.")
+    if alias is not None and (page is None or alias.page_id != page.id):
+        raise BookingError("Diese Adresse ist bereits vergeben. Bitte eine andere wählen.")
     return slug
+
+
+def _switch_slug(user: User, page: OfficeBookingPage, slug: str) -> None:
+    """Neue Adresse setzen; die bisherige bleibt als Weiterleitung erhalten (bereits verschickte Links)."""
+    old = page.slug
+    if old and old != slug:
+        with bypass_tenant_scope():
+            exists = OfficeBookingAlias.query.filter(OfficeBookingAlias.slug == old).first()
+        if exists is None:
+            db.session.add(OfficeBookingAlias(tenant_id=page.tenant_id, page_id=page.id, slug=old,
+                                              created_by_user_id=user.id))
+    # Wird eine fruehere eigene Adresse wieder die aktuelle, ist sie keine Weiterleitung mehr.
+    OfficeBookingAlias.query.filter(OfficeBookingAlias.page_id == page.id, OfficeBookingAlias.slug == slug).delete(
+        synchronize_session=False)
+    page.slug = slug
+
+
+def aliases(page: OfficeBookingPage | None) -> list[OfficeBookingAlias]:
+    if page is None or page.id is None:
+        return []
+    return OfficeBookingAlias.query.filter(OfficeBookingAlias.page_id == page.id).order_by(OfficeBookingAlias.created_at).all()
+
+
+def add_alias(user: User, page: OfficeBookingPage, value) -> OfficeBookingAlias:
+    """Nur Buero-Admin (Aufrufer prueft). Eine fruehere, bereits verschickte Adresse weiterleiten lassen."""
+    raw = (value or "").strip().rstrip("/")
+    raw = raw.rsplit("/termin/", 1)[-1] if "/termin/" in raw else raw  # ganzer Link eingefuegt
+    slug = _checked_slug(raw, page)
+    if slug == page.slug:
+        raise BookingError("Das ist die aktuelle Adresse des Links – sie muss nicht weitergeleitet werden.")
+    existing = OfficeBookingAlias.query.filter(OfficeBookingAlias.page_id == page.id, OfficeBookingAlias.slug == slug).first()
+    if existing is not None:
+        return existing
+    alias = OfficeBookingAlias(tenant_id=page.tenant_id, page_id=page.id, slug=slug, created_by_user_id=user.id)
+    db.session.add(alias)
+    db.session.commit()
+    current_app.logger.info("office_booking.alias_added page=%s by=%s", page.id, user.id)
+    return alias
+
+
+def remove_alias(user: User, page: OfficeBookingPage, alias_id: int) -> bool:
+    """Nur Buero-Admin (Aufrufer prueft). Weiterleitung beenden - die Adresse ist danach wieder frei."""
+    alias = OfficeBookingAlias.query.filter(OfficeBookingAlias.id == alias_id, OfficeBookingAlias.page_id == page.id).first()
+    if alias is None:
+        return False
+    db.session.delete(alias)
+    db.session.commit()
+    current_app.logger.info("office_booking.alias_removed page=%s by=%s", page.id, user.id)
+    return True
+
+
+def find_alias(slug: str | None) -> OfficeBookingPage | None:
+    """Buero-Link zu einer frueheren Adresse (buerouebergreifend, nur ueber die Adresse)."""
+    if not slug or not _SLUG.match(slug):
+        return None
+    with bypass_tenant_scope():
+        alias = OfficeBookingAlias.query.filter(OfficeBookingAlias.slug == slug).first()
+        if alias is None:
+            return None
+        return OfficeBookingPage.query.filter(OfficeBookingPage.id == alias.page_id).first()
 
 
 def change_slug(user: User, page: OfficeBookingPage, value) -> bool:
@@ -107,7 +170,8 @@ def change_slug(user: User, page: OfficeBookingPage, value) -> bool:
     slug = _checked_slug(value, page)
     if slug == page.slug:
         return False
-    page.slug, page.updated_by_user_id = slug, user.id
+    _switch_slug(user, page, slug)
+    page.updated_by_user_id = user.id
     db.session.commit()
     return True
 
@@ -153,9 +217,12 @@ def save_settings(user: User, form) -> OfficeBookingPage:
     if enabled and not calendar_windows(members[assignee_id]):
         raise BookingError(NO_AVAILABILITY)
     if page is None:
-        page = OfficeBookingPage(tenant_id=user.tenant_id)
+        page = OfficeBookingPage(tenant_id=user.tenant_id, slug=slug)
         db.session.add(page)
-    page.slug, page.title, page.minutes, page.horizon_days = slug, title, minutes, horizon
+        db.session.flush()
+    else:
+        _switch_slug(user, page, slug)
+    page.title, page.minutes, page.horizon_days = title, minutes, horizon
     page.assignee_user_id, page.enabled = assignee_id, enabled  # page.windows: frueher eigene Fenster, ungenutzt
     page.updated_by_user_id = user.id
     if "page_title" in form:

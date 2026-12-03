@@ -425,6 +425,7 @@ def booking_links():
     return render_template(
         "calendar/booking_links.html", office_page=office_page, office_link=office_link, mail_problems=mail_problems,
         office_base=ob.public_url(office_page).rsplit("/", 1)[0] + "/" if office_page else None,
+        office_aliases=ob.aliases(office_page) if current_user.is_office_admin else [],
         rows=rows, labels=bl.STATUS_LABELS, members=_link_assignees(), member_name=cal.member_name,
         kinds=cal.LOCATION_KINDS, customer=customer, new_id=request.args.get("neu", type=int),
         defaults={"from": (today + timedelta(days=1)).isoformat(), "to": (today + timedelta(days=7)).isoformat(),
@@ -525,8 +526,35 @@ def office_link_address():
         db.session.rollback()
         flash(str(exc), "error")
     else:
-        flash("Adresse geändert. Der bisherige Link funktioniert nicht mehr – bitte den neuen Link weitergeben."
+        flash("Adresse geändert. Bereits verschickte Links mit der bisherigen Adresse leiten automatisch auf den neuen Link weiter."
               if changed else "Die Adresse ist unverändert.", "success")
+    return redirect(url_for("calendar.booking_links") + "#bl-office")
+
+
+@calendar_bp.post("/buchungslinks/buero/weiterleitung")
+@login_required
+def office_link_alias_add():
+    from app.services import office_booking as ob
+
+    page = _office_page_admin()
+    try:
+        alias = ob.add_alias(current_user, page, request.form.get("slug"))
+    except ob.BookingError as exc:
+        db.session.rollback()
+        flash(str(exc), "error")
+    else:
+        flash(f"Die frühere Adresse „{alias.slug}“ leitet jetzt auf den aktuellen Link weiter.", "success")
+    return redirect(url_for("calendar.booking_links") + "#bl-office")
+
+
+@calendar_bp.post("/buchungslinks/buero/weiterleitung/<int:alias_id>/entfernen")
+@login_required
+def office_link_alias_remove(alias_id):
+    from app.services import office_booking as ob
+
+    page = _office_page_admin()
+    if ob.remove_alias(current_user, page, alias_id):
+        flash("Weiterleitung entfernt. Die frühere Adresse funktioniert nicht mehr.", "success")
     return redirect(url_for("calendar.booking_links") + "#bl-office")
 
 

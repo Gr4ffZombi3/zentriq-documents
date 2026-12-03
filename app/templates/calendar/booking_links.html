@@ -59,9 +59,33 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <label class="field-label" for="bl-office-slug">Adresse des Links</label>
                 <span class="zq-inline-row"><small>{{ office_base }}</small><input class="field-surface" id="bl-office-slug" name="slug" maxlength="40" required value="{{ office_page.slug }}"></span>
-                <p class="form-hint">Kleinbuchstaben, Ziffern und Bindestrich (Umlaute werden umgewandelt). Achtung: Der bisherige Link funktioniert danach nicht mehr – auch nicht in Ihrer E-Mail-Signatur.</p>
+                <p class="form-hint">Kleinbuchstaben, Ziffern und Bindestrich (Umlaute werden umgewandelt). Bereits verschickte Links mit der bisherigen Adresse (z. B. in Ihrer E-Mail-Signatur) leiten automatisch auf die neue Adresse weiter.</p>
                 <button type="submit" class="btn btn-primary btn-sm" data-bl-office-rename-save>Speichern</button>
               </form>
+            </details>
+            <details class="bl-rename" data-bl-office-aliases{% if office_aliases %} open{% endif %}>
+              <summary class="btn btn-secondary btn-sm">Frühere Adressen{% if office_aliases %} ({{ office_aliases | length }}){% endif %}</summary>
+              <div class="bl-rename-form">
+                {% if office_aliases %}
+                  <p class="form-hint">Diese Adressen leiten Kunden automatisch auf den aktuellen Link weiter:</p>
+                  <ul class="bl-alias-list">
+                    {% for a in office_aliases %}
+                      <li data-bl-alias="{{ a.slug }}"><small>{{ office_base }}</small><strong>{{ a.slug }}</strong>
+                        <form method="post" action="{{ url_for('calendar.office_link_alias_remove', alias_id=a.id) }}" class="bl-inline-form" onsubmit="return confirm('Weiterleitung entfernen? Kunden mit diesem Link landen danach auf einer Fehlerseite.');">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                          <button type="submit" class="btn btn-ghost btn-sm btn-danger-text" data-bl-alias-remove>Entfernen</button>
+                        </form></li>
+                    {% endfor %}
+                  </ul>
+                {% endif %}
+                <form method="post" action="{{ url_for('calendar.office_link_alias_add') }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <label class="field-label" for="bl-office-alias">Bereits verschickte Adresse weiterleiten</label>
+                  <span class="zq-inline-row"><small>{{ office_base }}</small><input class="field-surface" id="bl-office-alias" name="slug" maxlength="300" required placeholder="alte-adresse"></span>
+                  <p class="form-hint">Für Links, die vor der Adressänderung verschickt wurden. Sie können auch den ganzen alten Link einfügen.</p>
+                  <button type="submit" class="btn btn-primary btn-sm" data-bl-alias-save>Weiterleiten</button>
+                </form>
+              </div>
             </details>
             <form method="post" action="{{ url_for('calendar.office_link_enabled') }}"{% if office_page.enabled %} onsubmit="return confirm('Allgemeinen Buchungslink ausschalten? Kunden können darüber dann nicht mehr buchen. Bereits gebuchte Termine bleiben im Kalender.');"{% endif %}>
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

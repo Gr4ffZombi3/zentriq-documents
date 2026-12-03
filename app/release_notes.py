@@ -17,6 +17,15 @@ from datetime import date
 
 RELEASE_NOTES = (
     {
+        "date": date(2026, 12, 3),
+        "title": "Alte Adresse des Buchungslinks funktioniert wieder",
+        "text": "Wenn Sie die Adresse Ihres allgemeinen Buchungslinks ändern, leiten bereits verschickte Links – etwa in "
+        "Ihrer E-Mail-Signatur – automatisch auf die neue Adresse weiter. Unter Buchungslinks → „Frühere Adressen“ sehen "
+        "Sie diese Weiterleitungen und können eine früher verschickte Adresse auch nachträglich eintragen. Kunden sehen "
+        "ihre Buchungsbestätigung jetzt auch, wenn sie die Seite später erneut öffnen.",
+        "audience": "admin",
+    },
+    {
         "date": date(2026, 11, 20),
         "title": "Urlaubskonto je Mitarbeiter",
         "text": "Unter Zeiterfassung → „Krankheit & Urlaub“ hinterlegen Sie je Mitarbeiter den Jahresanspruch und den "

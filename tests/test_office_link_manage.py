@@ -26,7 +26,7 @@ def _slot(client, slug):
     return values[0], _csrf(html)
 
 
-def test_admin_changes_address_old_link_dead_new_link_books_appointments_kept(app, setup):
+def test_admin_changes_address_old_link_redirects_new_link_books_appointments_kept(app, setup):
     admin = _enable(app, setup)
     customer = app.test_client()
     slot, sub = _slot(customer, "heller")
@@ -42,8 +42,8 @@ def test_admin_changes_address_old_link_dead_new_link_books_appointments_kept(ap
     assert "https://zentriq.test/termin/termin-heller" in html and "Adresse geändert" in html
 
     fresh = app.test_client()
-    old = fresh.get("/termin/heller")
-    assert old.status_code == 404 or "nicht verfügbar" in old.get_data(as_text=True)
+    old = fresh.get("/termin/heller")  # bereits verschickter Link leitet weiter
+    assert old.status_code == 302 and old.headers["Location"].endswith("/termin/termin-heller")
     slot2, sub2 = _slot(fresh, "termin-heller")
     assert fresh.post("/termin/termin-heller", data={"slot": slot2, "name": "Kunde Neu", "phone": "0171 7654321", "submission": sub2}).status_code == 303
     with bypass_tenant_scope():

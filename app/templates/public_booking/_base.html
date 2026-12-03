@@ -160,16 +160,31 @@
     footer { max-width: 72rem; margin: 0 auto; padding: 0 1rem 2.5rem; color: var(--soft); font-size: 0.82rem; }
     @media (min-width: 60rem) { footer { padding: 0 1.5rem 3rem; } }
     @media (max-width: 30rem) { .shell { padding-top: 1rem; } h1 { font-size: 1.35rem; } .card, .office-card { padding: 1.1rem; } .seg span { min-width: 4.6rem; padding: 0.6rem 0.6rem; } }
+    /* Weiches Scrollen (js/smooth-scroll.js, Lenis 1.3.27): Grundregeln aus lenis.css */
+    html.lenis, html.lenis body { height: auto; }
+    .lenis:not(.lenis-autoToggle).lenis-stopped { overflow: clip; }
+    .lenis [data-scroll-nested] { overscroll-behavior: contain; }
+    .lenis.lenis-smooth iframe { pointer-events: none; }
   </style>
 </head>
 <body>
+  <script>
+    // Sprungziel anfahren: ueber js/smooth-scroll.js (Lenis bzw. nativ), ohne Modul nativ;
+    // "Bewegung reduzieren" springt immer ohne Animation.
+    function zqScrollTo(el, block) {
+      if (!el) return;
+      if (window.ZentriqScroll) return window.ZentriqScroll.scrollTo(el, {block: block});
+      var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({behavior: reduce ? "auto" : "smooth", block: block});
+    }
+  </script>
   <div class="shell">
     {% if view %}
       {#- Bueromonogramm: Anfangsbuchstaben des Bueronamens ohne Gattungswoerter. -#}
       {%- set skip = ['versicherungsbüro', 'versicherungsbuero', 'versicherungsagentur', 'agentur', 'büro', 'buero', 'versicherung', 'versicherungen', 'gmbh', 'und', 'e.k.', 'kg', 'ohg', 'mbh'] %}
       {%- set initials = [] %}
       {%- for w in (view.office or '').replace('&', ' ').replace('-', ' ').split() if w | lower not in skip and w[:1].isalpha() %}{% if initials | length < 2 %}{% set _ = initials.append(w[:1] | upper) %}{% endif %}{% endfor %}
-      <aside class="aside">
+      <aside class="aside" data-scroll-nested>
         <header class="office-card">
           <div class="brand">
             {% if view.logo_url %}<img class="logo" src="{{ view.logo_url }}" alt="Logo {{ view.office }}" data-booking-logo>
@@ -200,5 +215,8 @@
     {% if view and view.office %}Buchungsseite von {{ view.office }}, bereitgestellt von Zentriqai.{% else %}Buchungsseite bereitgestellt von Zentriqai.{% endif %}
     Ihre Angaben werden nur für diesen Termin verwendet.
   </footer>
+  {#- Weiches Scrollen nur auf diesen oeffentlichen Seiten; ohne Skript bleibt alles nativ. -#}
+  <script src="{{ url_for('static', filename='vendor/lenis-1.3.27.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/smooth-scroll.js', v=static_rev('js/smooth-scroll.js')) }}"></script>
 </body>
 </html>

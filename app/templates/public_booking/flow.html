@@ -165,7 +165,7 @@
     each(p.querySelectorAll("[data-day]"), function (d) {
       d.addEventListener("click", function () {
         showDay(p, d.getAttribute("data-day"));
-        if (window.matchMedia("(max-width: 52rem)").matches) { var panel = p.querySelector('[data-panel="' + d.getAttribute("data-day") + '"]'); if (panel) panel.scrollIntoView({behavior: "smooth", block: "nearest"}); }
+        if (window.matchMedia("(max-width: 52rem)").matches) { var panel = p.querySelector('[data-panel="' + d.getAttribute("data-day") + '"]'); if (panel) zqScrollTo(panel, "nearest"); }
       });
     });
   });
@@ -271,7 +271,7 @@
       box.textContent = problem;
       var step = focus && focus.closest ? focus.closest(".card") : null;
       (step || form).insertBefore(box, step ? step.children[1] : form.firstChild);
-      if (focus) { focus.scrollIntoView({behavior: "smooth", block: "center"}); if (focus.focus) focus.focus({preventScroll: true}); }
+      if (focus) { zqScrollTo(focus, "center"); if (focus.focus) focus.focus({preventScroll: true}); }
       return;
     }
     var b = form.querySelector("[data-booking-submit]");

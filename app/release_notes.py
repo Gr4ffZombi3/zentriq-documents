@@ -18,6 +18,14 @@ from datetime import date
 RELEASE_NOTES = (
     {
         "date": date(2026, 12, 3),
+        "title": "Buchungsseite scrollt weicher",
+        "text": "Am Computer gleitet die Online-Terminbuchung Ihrer Kunden beim Scrollen mit Maus oder Touchpad jetzt "
+        "ruhig und weich. Auf Handys bleibt das gewohnte Wischen. Wer in den Systemeinstellungen „Bewegung "
+        "reduzieren“ eingeschaltet hat, scrollt wie bisher ohne Animation.",
+        "audience": "admin",
+    },
+    {
+        "date": date(2026, 12, 3),
         "title": "Neue Online-Terminbuchung für Ihre Kunden",
         "text": "Die Buchungsseite ist heller und übersichtlicher und nutzt am Computer die ganze Breite. Kunden wählen "
         "zuerst ihr Anliegen – Kfz-Versicherung (30 Minuten) oder weitere Versicherungen bzw. mehrere Themen (30, 45 "

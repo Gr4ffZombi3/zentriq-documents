@@ -57,7 +57,7 @@
     function show(i, focusSlots) {
       Array.prototype.forEach.call(days, function (d) { d.setAttribute("aria-pressed", d.getAttribute("data-day") === String(i) ? "true" : "false"); });
       Array.prototype.forEach.call(panels, function (p) { p.hidden = p.getAttribute("data-panel") !== String(i); });
-      if (focusSlots) { var first = root.querySelector('[data-panel="' + i + '"] input'); if (first && window.matchMedia("(max-width: 40rem)").matches) root.querySelector('[data-panel="' + i + '"]').scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+      if (focusSlots) { var first = root.querySelector('[data-panel="' + i + '"] input'); if (first && window.matchMedia("(max-width: 40rem)").matches) zqScrollTo(root.querySelector('[data-panel="' + i + '"]'), "nearest"); }
     }
     function summary() {
       var c = root.querySelector('input[name="slot"]:checked');

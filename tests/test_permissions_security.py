@@ -409,6 +409,8 @@ SUPER_ADMIN_ALLOWED = {
     "settings.revoke_other_sessions",
     # Ohne Benutzer- oder Buerodaten: Symbol, Web-App-Manifest, Service Worker, Offline-Seite.
     "favicon",
+    # Meldungen der Content Security Policy (nur technische Angaben, keine Daten).
+    "csp_report",
     "pwa.manifest",
     "pwa.service_worker",
     "pwa.offline",

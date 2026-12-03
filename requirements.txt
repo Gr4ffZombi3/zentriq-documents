@@ -28,3 +28,8 @@ segno>=1.6
 cryptography>=43.0
 gunicorn>=23.0
 pytest>=8.3
+# Sicherheitsupdates indirekter Abhaengigkeiten (pip-audit 03.12.2026): certifi (httpx),
+# dnspython (email-validator), filelock (huggingface_hub/faster-whisper).
+certifi>=2026.10.18
+dnspython>=2.9.2
+filelock>=4.2.1

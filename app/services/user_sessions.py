@@ -50,15 +50,13 @@ def current_session_record(user_id: int) -> UserSession | None:
 
 
 def validate_session(user) -> bool:
-    """Aufruf aus dem user_loader. Sitzungen ohne Token (vor Einfuehrung dieser Funktion
-    angemeldet) werden einmalig uebernommen statt abgemeldet."""
+    """Aufruf aus dem user_loader: Token vorhanden, nicht widerrufen, Leerlauf- und absolute Hoechstdauer
+    eingehalten."""
     token = session.get(SESSION_TOKEN_KEY)
     if not token:
-        # Nicht bei parallel geladenen statischen Dateien, sonst entstehen mehrere Eintraege.
-        if not (has_request_context() and request.endpoint == "static"):
-            start_session(user)
-            db.session.commit()
-        return True
+        # Jede Anmeldung legt ein Token an (start_session). Eine Sitzung ohne Token wird nicht mehr
+        # stillschweigend uebernommen (frueher: Uebergang fuer Altsitzungen) - fail closed.
+        return False
     record = UserSession.query.filter_by(user_id=user.id, token_hash=_hash(token)).first()
     if record is None or record.revoked_at is not None:
         session.pop(SESSION_TOKEN_KEY, None)
@@ -68,7 +66,11 @@ def validate_session(user) -> bool:
     # PERMANENT_SESSION_LIFETIME ohne Anfrage -> abgemeldet. last_seen_at ist hoechstens
     # LAST_SEEN_INTERVAL alt, daher diese Toleranz.
     idle_limit = current_app.config.get("PERMANENT_SESSION_LIFETIME")
-    if isinstance(idle_limit, timedelta) and record.last_seen_at is not None and now - record.last_seen_at > idle_limit + LAST_SEEN_INTERVAL:
+    # Absolute Hoechstdauer ab Anmeldung (auch bei durchgehender Nutzung): danach erneut anmelden.
+    absolute = current_app.config.get("SESSION_ABSOLUTE_LIFETIME")
+    expired = isinstance(absolute, timedelta) and record.created_at is not None and now - record.created_at > absolute
+    if expired or (isinstance(idle_limit, timedelta) and record.last_seen_at is not None
+                   and now - record.last_seen_at > idle_limit + LAST_SEEN_INTERVAL):
         record.revoked_at = now
         db.session.commit()
         session.pop(SESSION_TOKEN_KEY, None)

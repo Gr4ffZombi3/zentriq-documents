@@ -19,6 +19,25 @@ from app.tenancy import (
 from config import get_config
 
 
+def _configure_trusted_hosts(app) -> None:
+    """Nur bekannte Hostnamen annehmen (Flask TRUSTED_HOSTS, sonst 400). Quelle: TRUSTED_HOSTS (kommagetrennt)
+    oder - ohne eigene Angabe - der Host aus PUBLIC_URL samt www-/Apex-Variante, plus 127.0.0.1/localhost fuer
+    die Pruefungen nach dem Deployment. In Tests und ohne PUBLIC_URL bleibt alles offen."""
+    if app.config.get("TESTING") or app.config.get("TRUSTED_HOSTS"):
+        return
+    from urllib.parse import urlsplit
+
+    raw = os.environ.get("TRUSTED_HOSTS", "")
+    hosts = [h.strip().lower() for h in raw.split(",") if h.strip()]
+    if not hosts:
+        public = urlsplit(app.config.get("PUBLIC_URL") or "").hostname
+        if not public:
+            return
+        apex = public[4:] if public.startswith("www.") else public
+        hosts = [apex, "www." + apex]
+    app.config["TRUSTED_HOSTS"] = list(dict.fromkeys(hosts + ["127.0.0.1", "localhost"]))
+
+
 def create_app(config_object=None):
     app = Flask(__name__)
     app.config.from_object(config_object or get_config())
@@ -27,7 +46,10 @@ def create_app(config_object=None):
     # -Proto/-Host, damit request.remote_addr (Audit-Log) die echte Client-IP zeigt statt
     # 127.0.0.1, und Flask HTTPS korrekt erkennt (relevant fuer SESSION_COOKIE_SECURE).
     # Ohne echten Proxy (lokale Entwicklung) ein No-Op, da die Header dann fehlen.
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    # X-Forwarded-Host wird bewusst NICHT uebernommen: nginx setzt ihn nicht (sondern Host $host), ein vom
+    # Client mitgeschickter Wert wuerde sonst ungeprueft zu request.host (Host-Header-Injection).
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=0)
+    _configure_trusted_hosts(app)
 
     db.init_app(app)
     from app.services import live as live_service
@@ -187,6 +209,10 @@ def create_app(config_object=None):
             os.path.join(app.static_folder, "img"), "favicon.ico", mimetype="image/x-icon", max_age=86400
         )
 
+    from app import security_headers
+
+    app.add_url_rule("/csp-report", "csp_report", csrf.exempt(security_headers.report_view), methods=["POST"])
+
     @login_manager.user_loader
     def load_user(user_id):
         from app.services import user_sessions
@@ -294,6 +320,17 @@ def create_app(config_object=None):
         headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         # Mikrofon nur fuer Memo-Aufnahmen auf dieser Seite; Kamera/Standort nie.
         headers.setdefault("Permissions-Policy", "microphone=(self), camera=(), geolocation=(), payment=()")
+        headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        # Seiten/Daten angemeldeter Benutzer (Kunden-, Vertrags-, Zeitdaten) nicht im Browser-Cache ablegen:
+        # nach dem Abmelden sonst ueber "Zurueck" bzw. den Cache eines geteilten Rechners sichtbar. Nur den
+        # bereits geladenen Benutzer ansehen (g._login_user), nie hier erst laden.
+        login_user_obj = g.get("_login_user")
+        from flask_login import AnonymousUserMixin
+
+        if (login_user_obj is not None and not isinstance(login_user_obj, AnonymousUserMixin)
+                and request.endpoint != "static" and "Cache-Control" not in headers):
+            headers["Cache-Control"] = "no-store"
+        security_headers.apply(response)
         if request.is_secure:
             # Ein Jahr nur HTTPS fuer diese Domain (ohne Subdomains/Preload - bewusst zurueckhaltend).
             headers.setdefault("Strict-Transport-Security", "max-age=31536000")

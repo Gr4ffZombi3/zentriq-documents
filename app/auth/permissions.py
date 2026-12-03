@@ -27,6 +27,7 @@ COMMON_ALLOWED_ENDPOINTS = frozenset(
     {
         "static",
         "favicon",
+        "csp_report",
         "portal.home",
         "settings.index",
         "settings.profile",

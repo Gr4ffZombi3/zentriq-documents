@@ -155,6 +155,8 @@ class BaseConfig:
     # "Seite veraltet", obwohl die Anmeldung noch gueltig war. Das Token bleibt an die Sitzung
     # gebunden; js/session-guard.js holt nach einer neuen Anmeldung ein frisches.
     WTF_CSRF_TIME_LIMIT = int(PERMANENT_SESSION_LIFETIME.total_seconds())
+    # Absolute Hoechstdauer einer Anmeldung (unabhaengig von Aktivitaet), serverseitig geprueft.
+    SESSION_ABSOLUTE_LIFETIME = timedelta(hours=int(os.environ.get("SESSION_ABSOLUTE_HOURS", "12")))
 
     # Oeffentliche Basis-URL fuer Links in E-Mails. Bewusst NICHT aus dem Host-Header des
     # Requests abgeleitet, damit Reset-Links nicht per Host-Header-Injection umgelenkt werden.
@@ -187,6 +189,18 @@ class BaseConfig:
     # Brute-Force-Schutz fuer die Anmeldung (fehlgeschlagene Versuche pro Client-IP).
     LOGIN_MAX_FAILURES_PER_IP = int(os.environ.get("LOGIN_MAX_FAILURES_PER_IP", "20"))
     LOGIN_FAILURE_WINDOW_MINUTES = int(os.environ.get("LOGIN_FAILURE_WINDOW_MINUTES", "15"))
+    # Zusaetzlich je Konto (E-Mail bzw. Vermittlernummer), unabhaengig von der IP (verteilte Angriffe).
+    LOGIN_MAX_FAILURES_PER_ACCOUNT = int(os.environ.get("LOGIN_MAX_FAILURES_PER_ACCOUNT", "10"))
+
+    # Oeffentliche Terminbuchung: Missbrauchsschutz je Client-IP (app/services/rate_limit.py).
+    BOOKING_POSTS_PER_IP_PER_10MIN = int(os.environ.get("BOOKING_POSTS_PER_IP_PER_10MIN", "20"))
+    BOOKING_POSTS_PER_IP_PER_DAY = int(os.environ.get("BOOKING_POSTS_PER_IP_PER_DAY", "80"))
+    BOOKINGS_PER_IP_PER_DAY = int(os.environ.get("BOOKINGS_PER_IP_PER_DAY", "6"))
+    RATE_LIMIT_BACKEND = os.environ.get("RATE_LIMIT_BACKEND", "redis")
+
+    # Content Security Policy (app/security_headers.py): zunaechst nur Report-Only.
+    CSP_ENABLED = os.environ.get("CSP_ENABLED", "true").lower() == "true"
+    CSP_ENFORCE = os.environ.get("CSP_ENFORCE", "false").lower() == "true"
 
     # SMTP-Versand
     SMTP_HOST = os.environ.get("SMTP_HOST")
@@ -230,6 +244,7 @@ class TestingConfig(BaseConfig):
     OPENROUTER_API_KEY = None
     OMNIROUTE_API_KEY = None
     ZENTRIQ_AI_STATE_BACKEND = "memory"
+    RATE_LIMIT_BACKEND = "memory"
 
 
 class ProductionConfig(BaseConfig):

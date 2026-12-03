@@ -58,6 +58,8 @@
 <form method="post" class="content" data-booking-form data-flow novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="submission" value="{{ submission }}">
+  {#- Falle fuer Bots: fuer Menschen unsichtbar und nicht per Tab erreichbar; ausgefuellt -> abgewiesen. -#}
+  <div style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden" aria-hidden="true"><label>Webseite<input name="website" tabindex="-1" autocomplete="off"></label></div>
   {% if error %}<p class="error" role="alert" data-booking-error data-error-field="{{ error_field }}">{{ error }}</p>{% endif %}
   {% if returning %}<p class="note" data-booking-returning>Sie haben bereits gebucht? Ihre Bestätigung finden Sie in Ihrer E-Mail. Für Änderungen wenden Sie sich bitte an das Büro{% if view.phone %} unter {{ view.phone }}{% endif %}.</p>{% endif %}
   {% if not has_free %}<p class="note" data-booking-none-all>Zurzeit sind keine Termine frei. Bitte versuchen Sie es später erneut oder wenden Sie sich direkt an das Büro.</p>{% endif %}

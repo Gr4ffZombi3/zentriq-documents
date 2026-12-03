@@ -1,4 +1,5 @@
 import logging
+import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -23,7 +24,7 @@ from app.auth.forms import AccessRequestForm, ForgotPasswordForm, LoginForm, Res
 from app.extensions import db
 from app.models import AccessRequest, User
 from app.models.audit_log import AuditEventType, AuditLog
-from app.services import idempotency, trusted_browsers, user_sessions, welcome, workspace
+from app.services import idempotency, rate_limit, trusted_browsers, user_sessions, welcome, workspace
 from app.services import two_factor as two_factor_service
 from app.services.account_state import account_login_block_reason
 from app.services.audit import log_audit_event
@@ -69,6 +70,45 @@ def _is_login_rate_limited() -> bool:
     return failures >= current_app.config["LOGIN_MAX_FAILURES_PER_IP"]
 
 
+security_log = logging.getLogger("zentriq.security")
+
+
+def _login_alerts(user: User) -> list[str]:
+    """Auffaelligkeiten einer erfolgreichen Anmeldung (fuer Audit-Log und Sicherheitslog, ohne Inhalte):
+    - after_failures: zuvor mehrere Fehlversuche fuer dieses Konto im Zeitfenster,
+    - new_ip_admin: Admin-Konto meldet sich von einer IP an, die in 30 Tagen nicht vorkam."""
+    alerts = []
+    now = datetime.now(timezone.utc)
+    window = now - timedelta(minutes=current_app.config["LOGIN_FAILURE_WINDOW_MINUTES"])
+    failures = AuditLog.query.filter(
+        AuditLog.event_type.in_((AuditEventType.LOGIN_FAILED, AuditEventType.TWO_FACTOR_FAILED)),
+        AuditLog.created_at >= window,
+        (AuditLog.actor_user_id == user.id) | (db.func.lower(AuditLog.actor_email_snapshot) == (user.email or "").lower()),
+    ).count()
+    if failures >= 5:
+        alerts.append("after_failures")
+    if user.is_office_admin or user.is_super_admin:
+        seen = AuditLog.query.filter(
+            AuditLog.event_type == AuditEventType.LOGIN_SUCCESS, AuditLog.actor_user_id == user.id,
+            AuditLog.created_at >= now - timedelta(days=30),
+        )
+        if seen.count() and not seen.filter(AuditLog.ip_address == request.remote_addr).count():
+            alerts.append("new_ip_admin")
+    return alerts
+
+
+_DUMMY_HASH: list[str] = []
+
+
+def _dummy_password_check(password: str) -> bool:
+    from werkzeug.security import check_password_hash, generate_password_hash
+
+    if not _DUMMY_HASH:
+        _DUMMY_HASH.append(generate_password_hash(secrets.token_urlsafe(16), method="scrypt"))
+    check_password_hash(_DUMMY_HASH[0], password or "")
+    return False
+
+
 def _complete_login(user: User, details: dict | None = None):
     session.pop(PENDING_2FA_KEY, None)
     set_current_tenant_id(user.tenant_id)
@@ -82,6 +122,10 @@ def _complete_login(user: User, details: dict | None = None):
     # Erster erfolgreicher Login des Kalendertags: Tagesbegruessung faellig (app/services/workspace.py).
     workspace.record_login(user)
     db.session.commit()
+    alerts = _login_alerts(user)
+    if alerts:
+        details = {**(details or {}), "alerts": alerts}
+        security_log.warning("security.alert login user_id=%s tenant_id=%s alerts=%s", user.id, user.tenant_id, ",".join(alerts))
     log_audit_event(AuditEventType.LOGIN_SUCCESS, tenant_id=user.tenant_id, user=user, details=details)
     # Direkt zur Startseite der Rolle (vorher Umweg ueber "/" = eine Weiterleitung mehr pro Login).
     from app.navigation import home_endpoint_for
@@ -100,6 +144,7 @@ def login():
         identifier = form.identifier.data.strip()
 
         if _is_login_rate_limited():
+            security_log.warning("security.alert login_rate_limited_ip")
             flash("Zu viele fehlgeschlagene Anmeldeversuche. Bitte versuchen Sie es später erneut.", "error")
             return render_template("auth/login.html", form=form), 429
 
@@ -109,7 +154,20 @@ def login():
             else:
                 user = User.query.filter_by(email=identifier.lower()).first()
 
-        if user is None or not user.check_password(form.password.data):
+        account_key = f"{login_type}:{identifier.lower()}"
+        if not rate_limit.peek("login-account", account_key, current_app.config["LOGIN_MAX_FAILURES_PER_ACCOUNT"],
+                               current_app.config["LOGIN_FAILURE_WINDOW_MINUTES"] * 60):
+            log_audit_event(AuditEventType.LOGIN_FAILED, actor_email=identifier if login_type == "email" else None,
+                            details={"reason": "account_throttled", "login_type": login_type})
+            flash("Zu viele fehlgeschlagene Anmeldeversuche. Bitte versuchen Sie es später erneut.", "error")
+            return render_template("auth/login.html", form=form), 429
+
+        # Gleiche Rechenzeit mit und ohne existierendes Konto (sonst verraet die Antwortzeit, ob es die
+        # Adresse/Vermittlernummer gibt).
+        password_ok = user.check_password(form.password.data) if user is not None else _dummy_password_check(form.password.data)
+        if user is None or not password_ok:
+            rate_limit.hit("login-account", account_key, current_app.config["LOGIN_MAX_FAILURES_PER_ACCOUNT"],
+                           current_app.config["LOGIN_FAILURE_WINDOW_MINUTES"] * 60)
             log_audit_event(
                 AuditEventType.LOGIN_FAILED,
                 actor_email=identifier if login_type == "email" else None,

@@ -17,6 +17,14 @@ from datetime import date
 
 RELEASE_NOTES = (
     {
+        "date": date(2026, 12, 4),
+        "title": "Mehr Sicherheit bei der Anmeldung",
+        "text": "Eine Anmeldung gilt jetzt höchstens 12 Stunden – danach bitte erneut anmelden, auch wenn Sie "
+        "durchgehend gearbeitet haben. Nach dem Abmelden lassen sich Seiten mit Kundendaten nicht mehr über "
+        "„Zurück“ im Browser aufrufen. Nach vielen falschen Passworteingaben wird ein Konto kurz gesperrt.",
+        "audience": "alle",
+    },
+    {
         "date": date(2026, 12, 3),
         "title": "Buchungsseite scrollt weicher",
         "text": "Am Computer gleitet die Online-Terminbuchung Ihrer Kunden beim Scrollen mit Maus oder Touchpad jetzt "

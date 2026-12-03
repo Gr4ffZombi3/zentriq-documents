@@ -4,7 +4,7 @@
 Buero A: Admin A, Laura (Mitarbeiterin), Dennis. Verfuegbarkeit aus dem Kalender (Buerozeiten der
 Terminplanung): Mo/Di/Do/Fr 09:00-12:00, Mittwoch ohne Buerozeiten; Kalender von Laura; Dauer 45 Minuten."""
 
-from datetime import datetime, time, timedelta
+from datetime import time, timedelta
 
 import pytest
 
@@ -12,7 +12,7 @@ from app.extensions import db as _db
 from app.models import BookingLink, CalendarEvent, OfficeBookingPage, User
 from app.models.office_settings import OfficeSettings
 from app.services import office_booking as ob
-from app.services.timetracking.clock import local_to_utc_naive, local_today
+from app.services.timetracking.clock import local_to_utc_naive, local_today, to_local, utcnow_naive
 from app.tenancy import bypass_tenant_scope
 from tests.test_booking_links import _create, _csrf, picker_slots
 from tests.test_customer_notes import office  # noqa: F401
@@ -111,7 +111,7 @@ def test_public_page_only_free_times_whole_duration_and_wednesday_empty(app, set
     wed_label = f"Mittwoch, {wednesday.strftime('%d.%m.%Y')}"
     assert f"{wed_label} – nicht verfügbar" in html
     today = local_today().isoformat()
-    now_local = datetime.now().strftime("%H:%M")
+    now_local = to_local(utcnow_naive()).strftime("%H:%M")  # Buerozeit, nicht Serverzeit (UTC)
     assert not any(s.startswith(today) and s[11:] <= now_local for s in slots)  # nur Zukunft
 
 

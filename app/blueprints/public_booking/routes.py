@@ -19,11 +19,48 @@ from flask import Blueprint, make_response, redirect, render_template, request, 
 from app.extensions import db
 from app.models import User
 from app.services import booking_links as bl
+from app.services import rate_limit
 from app.services.timetracking.clock import to_local
 from app.tenancy import use_tenant_id
 
 public_booking_bp = Blueprint("public_booking", __name__, url_prefix="/termin")
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+
+
+BOOKING_LIMIT_MESSAGE = ("Von Ihrem Anschluss wurden in kurzer Zeit sehr viele Buchungsversuche gesendet. Bitte versuchen "
+                         "Sie es später erneut oder wenden Sie sich direkt an das Büro.")
+
+
+@public_booking_bp.before_request
+def _limit_posts():
+    """Schutz gegen massenhafte Buchungen/Spam: Absendeversuche je IP und Zeitfenster begrenzen (GET bleibt frei).
+    Ausgefuellte Falle (Feld "website", fuer Menschen unsichtbar) wird ohne Wirkung abgewiesen."""
+    if request.method != "POST":
+        return None
+    from flask import current_app
+
+    cfg, ip = current_app.config, request.remote_addr or "-"
+    if not (rate_limit.hit("booking-post-10m", ip, cfg.get("BOOKING_POSTS_PER_IP_PER_10MIN", 20), 600)
+            and rate_limit.hit("booking-post-day", ip, cfg.get("BOOKING_POSTS_PER_IP_PER_DAY", 80), 86400)):
+        current_app.logger.warning("security.booking_rate_limited endpoint=%s", request.endpoint)
+        return _notice("Bitte später erneut versuchen", BOOKING_LIMIT_MESSAGE, 429)
+    if request.form.get("website"):
+        current_app.logger.warning("security.booking_honeypot endpoint=%s", request.endpoint)
+        return _notice("Anfrage nicht möglich", "Die Anfrage konnte nicht verarbeitet werden.", 400)
+    return None
+
+
+def _booking_allowed() -> bool:
+    from flask import current_app
+
+    return rate_limit.peek("booking-ok-day", request.remote_addr or "-",
+                           current_app.config.get("BOOKINGS_PER_IP_PER_DAY", 6), 86400)
+
+
+def _count_booking() -> None:
+    from flask import current_app
+
+    rate_limit.hit("booking-ok-day", request.remote_addr or "-", current_app.config.get("BOOKINGS_PER_IP_PER_DAY", 6), 86400)
 
 
 def _page(template: str, status: int = 200, **ctx):
@@ -284,6 +321,8 @@ def _flow(view: dict, *, kind: str, ref, ok_key: str, again_url: str, self_url: 
     error, error_field, selected = None, None, None
     if request.method == "POST":
         selected = form.get("slot") or ""
+        if not _booking_allowed():
+            return _notice("Bitte später erneut versuchen", BOOKING_LIMIT_MESSAGE, 429, view)
         try:
             req = bc.parse_request(form, fixed_mode=fixed_mode, needs_contact=needs_contact)
             if kind == "office":
@@ -300,6 +339,7 @@ def _flow(view: dict, *, kind: str, ref, ok_key: str, again_url: str, self_url: 
                 selected = None  # Auswahl wurde aktualisiert - die alte Zeit gibt es nicht mehr
         else:
             if booked.created:
+                _count_booking()
                 _confirm_by_mail(tenant_id, booked.event_id, req.contact, req.concern_label)
             start, end = to_local(booked.start), to_local(booked.start + timedelta(minutes=req.minutes))
             confirm_ref = _confirm_token(tenant_id, booked.event_id) if booked.event_id else "1"

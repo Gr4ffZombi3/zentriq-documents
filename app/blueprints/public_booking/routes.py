@@ -12,9 +12,12 @@ Nur POST bucht - Oeffnen der Seite oder Abruf der Linkvorschau (WhatsApp & Co.) 
 
 import secrets
 from collections import OrderedDict
+from datetime import timedelta
 
 from flask import Blueprint, make_response, redirect, render_template, request, session, url_for
 
+from app.extensions import db
+from app.models import User
 from app.services import booking_links as bl
 from app.services.timetracking.clock import to_local
 from app.tenancy import use_tenant_id
@@ -81,9 +84,15 @@ def _confirmed_from_token(value: str | None, tenant_id: int, assignee_id: int | 
     event = CalendarEvent.query.filter(CalendarEvent.id == event_id).first()
     if event is None or (assignee_id is not None and event.assignee_user_id != assignee_id):
         return None
-    local = to_local(event.starts_at)
-    return {"day": f"{WEEKDAYS[local.weekday()]}, {local.strftime('%d.%m.%Y')}", "time": local.strftime("%H:%M"), "email": "",
-            "cancelled": event.status != "scheduled"}
+    from app.services.booking_concerns import MODES, concern_label
+
+    local, end = to_local(event.starts_at), to_local(event.ends_at)
+    mode = event.location_kind or ""
+    # Bewusst ohne Telefonnummer, E-Mail und Themen: die Adresse kann weitergegeben werden.
+    return {"day": f"{WEEKDAYS[local.weekday()]}, {local.strftime('%d.%m.%Y')}", "time": local.strftime("%H:%M"),
+            "end": end.strftime("%H:%M"), "minutes": int((event.ends_at - event.starts_at).total_seconds() // 60),
+            "concern": concern_label(event.booking_concern), "mode": MODES.get(mode) or ("Videotermin" if mode == "video" else ""),
+            "mode_key": mode, "email": "", "phone": "", "cancelled": event.status != "scheduled"}
 
 
 def _ok_key(link) -> str:
@@ -183,6 +192,9 @@ def _handle(token):
             return _notice("Link abgelaufen", "Dieser Buchungslink ist abgelaufen oder wurde zurückgezogen. Bitte wenden Sie sich an das Büro.", 410, view)
         if state == "used":
             return _notice("Bereits gebucht", "Über diesen Link wurde bereits ein Termin gebucht. Für Änderungen wenden Sie sich bitte an das Büro.", 200, view)
+        if bl.is_open(link):
+            return _flow(view, kind="link", ref=link, ok_key=_ok_key(link), again_url=url_for("public_booking.page", token=token),
+                         self_url=url_for("public_booking.page", token=token))
         error, contact = None, {}
         if request.method == "POST":
             form = request.form
@@ -203,14 +215,10 @@ def _handle(token):
                 ref = _confirm_token(link.tenant_id, booked.event_id) if booked.event_id else "1"
                 session[_ok_key(link)] = {"day": f"{WEEKDAYS[local.weekday()]}, {local.strftime('%d.%m.%Y')}", "time": local.strftime("%H:%M"),
                                           "email": (contact or {}).get("email") or "", "ref": ref}
-                if bl.is_open(link):
-                    return redirect(url_for("public_booking.page", token=token, gebucht=ref), 303)
                 return redirect(url_for("public_booking.page", token=token), 303)
         free = bl.free_times(link)
         if not free:
-            text = ("Derzeit sind keine freien Termine verfügbar. Bitte versuchen Sie es später erneut oder wenden Sie sich an das Büro."
-                    if bl.is_open(link) else "Alle freigegebenen Zeiten sind inzwischen vergeben. Bitte wenden Sie sich an das Büro.")
-            return _notice("Keine freien Zeiten", text, 200, view)
+            return _notice("Keine freien Zeiten", "Alle freigegebenen Zeiten sind inzwischen vergeben. Bitte wenden Sie sich an das Büro.", 200, view)
         return _page("public_booking/page.html", 409 if error else 200, view=view, days=_grouped(free), error=error,
                      contact=contact, selected=request.form.get("slot") if error else None, submission=secrets.token_urlsafe(16),
                      returning=bool(request.args.get("gebucht")) and not error)
@@ -219,13 +227,94 @@ def _handle(token):
 # --- Allgemeiner Buchungslink des Bueros ------------------------------------------------------------
 
 
-def _office_days(page):
+def _day_items(day_times) -> list[dict]:
+    return [{"label": f"{WEEKDAYS[day.weekday()]}, {day.strftime('%d.%m.%Y')}", "iso": day.isoformat(), "wd": day.isoweekday(),
+             "num": day.day, "month": day.month, "short": f"{WEEKDAYS[day.weekday()][:2]}, {day.strftime('%d.%m.')}",
+             "items": [_label(t) for t in times]} for day, times in day_times]
+
+
+def _durations(kind: str, ref) -> dict[int, list[dict]]:
+    """Freie Zeiten je moeglicher Dauer (30/45/60) - je Dauer muss die gesamte Zeitspanne frei sein.
+    Ein Durchgang, Kalendertermine werden nur einmal geladen."""
+    from app.services import booking_concerns as bc
+    from app.services import office_booking as ob
+    from app.services.availability import bookable_days_multi, settings
+
+    s = settings()
+    if kind == "office":
+        assignee = db.session.get(User, ref.assignee_user_id) if ref.assignee_user_id else None
+        horizon = min(int(ref.horizon_days or 21), ob.MAX_HORIZON)
+    else:
+        assignee = ref.assignee
+        horizon = int(s.horizon_days or 14) if s else 14
+    if assignee is None:
+        return {m: [] for m in bc.DURATIONS}
+    found = bookable_days_multi(assignee, bc.DURATIONS, horizon, s=s)
+    return {m: _day_items(found[m]) for m in bc.DURATIONS}
+
+
+def _fixed_mode(kind: str, ref) -> str | None:
+    """Allgemeiner Link mit fest vorgegebener Terminart (z. B. nur Telefon) - sonst waehlt der Kunde."""
+    if kind == "link" and (ref.location_kind or "") in ("telefon", "vor_ort", "video"):
+        return ref.location_kind
+    return None
+
+
+def _flow(view: dict, *, kind: str, ref, ok_key: str, again_url: str, self_url: str):
+    """Neuer Ablauf (Buero-Link und allgemeine Buchungslinks): Anliegen -> Dauer -> Terminart -> Tag/Uhrzeit ->
+    Kontakt -> Zusammenfassung. Alle Angaben werden serverseitig erneut geprueft (booking_concerns.parse_request),
+    die Buchung prueft unter der Kalendersperre die gesamte Zeitspanne."""
+    from app.services import booking_concerns as bc
     from app.services import office_booking as ob
 
-    out = []
-    for day, times in ob.days(page):
-        out.append({"label": f"{WEEKDAYS[day.weekday()]}, {day.strftime('%d.%m.%Y')}", "items": [_label(t) for t in times]})
-    return out
+    tenant_id = ref.tenant_id
+    if request.method == "GET" and request.args.get("gebucht"):
+        # Bestaetigung auch ohne Sitzungs-Cookie (E-Mail-App, anderer Browser, spaeter erneut geoeffnet): die Adresse
+        # ist signiert. Die Sitzung liefert zusaetzlich Kontakt-/Themenangaben fuer die eigene Ansicht.
+        mine = session.get(ok_key)
+        when = (mine if mine and request.args.get("gebucht") in ("1", mine.get("ref")) else None) \
+            or _confirmed_from_token(request.args.get("gebucht"), tenant_id, ref.assignee_user_id)
+        if when:
+            return _page("public_booking/confirmed.html", view=view, when=when, again_url=again_url)
+    if kind == "office" and not ob.usable(ref):
+        return _notice("Online-Buchung nicht verfügbar", "Über diesen Link können derzeit keine Termine gebucht werden. Bitte wenden Sie sich direkt an das Büro.", 200, view)
+    fixed_mode = _fixed_mode(kind, ref)
+    needs_contact = view.get("needs_contact", True)
+    form = request.form if request.method == "POST" else {}
+    error, error_field, selected = None, None, None
+    if request.method == "POST":
+        selected = form.get("slot") or ""
+        try:
+            req = bc.parse_request(form, fixed_mode=fixed_mode, needs_contact=needs_contact)
+            if kind == "office":
+                booked = ob.book(ref.id, tenant_id, selected, req, form.get("submission"))
+            else:
+                booked = bl.book(ref.id, tenant_id, selected, {}, form.get("submission"), req=req)
+        except bc.RequestError as exc:
+            error, error_field = str(exc), exc.field
+        except (ob.BookingError, bl.LinkError) as exc:
+            if exc.code == "gone":
+                return _notice("Online-Buchung nicht verfügbar", str(exc), 410, view)
+            error, error_field = str(exc), "slot"
+            if exc.code == "taken":
+                selected = None  # Auswahl wurde aktualisiert - die alte Zeit gibt es nicht mehr
+        else:
+            if booked.created:
+                _confirm_by_mail(tenant_id, booked.event_id, req.contact, req.concern_label)
+            start, end = to_local(booked.start), to_local(booked.start + timedelta(minutes=req.minutes))
+            confirm_ref = _confirm_token(tenant_id, booked.event_id) if booked.event_id else "1"
+            session[ok_key] = {"ref": confirm_ref,
+                "day": f"{WEEKDAYS[start.weekday()]}, {start.strftime('%d.%m.%Y')}", "time": start.strftime("%H:%M"),
+                "end": end.strftime("%H:%M"), "minutes": req.minutes, "concern": req.concern_label, "topics": req.topics,
+                "mode": bc.MODES.get(req.mode) or ("Videotermin" if req.mode == "video" else ""), "mode_key": req.mode,
+                "phone": req.contact.get("phone") or "", "email": req.contact.get("email") or "",
+            }
+            return redirect(self_url + "?gebucht=" + confirm_ref, 303)
+    durations = _durations(kind, ref)
+    return _page("public_booking/flow.html", 409 if error else 200, view=view, durations=durations,
+                 has_free=any(d["items"] for days in durations.values() for d in days), concerns=bc.CONCERNS, modes=bc.MODES,
+                 fixed_mode=fixed_mode, needs_contact=needs_contact, form=form, error=error, error_field=error_field,
+                 selected=selected, submission=secrets.token_urlsafe(16), returning=bool(request.args.get("gebucht")) and not error)
 
 
 def _office(page):
@@ -233,39 +322,5 @@ def _office(page):
 
     with use_tenant_id(page.tenant_id):
         view = ob.public_view(page)
-        key = f"ob_ok_{page.id}"
-        again_url = url_for("public_booking.legacy", token=page.slug)
-        if request.method == "GET" and request.args.get("gebucht"):
-            # Bestaetigung auch ohne Sitzungs-Cookie (E-Mail-App, anderer Browser, spaeter erneut geoeffnet):
-            # die Adresse ist signiert. Die Sitzung liefert zusaetzlich die E-Mail-Adresse fuer den Hinweis.
-            mine = session.get(key)
-            when = (mine if mine and request.args.get("gebucht") in ("1", mine.get("ref")) else None) \
-                or _confirmed_from_token(request.args.get("gebucht"), page.tenant_id, page.assignee_user_id)
-            if when:
-                return _page("public_booking/confirmed.html", view=view, when=when, again_url=again_url)
-        if not ob.usable(page):
-            return _notice("Online-Buchung nicht verfügbar", "Über diesen Link können derzeit keine Termine gebucht werden. Bitte wenden Sie sich direkt an das Büro.", 200, view)
-        error, contact, selected = None, {}, None
-        if request.method == "POST":
-            form = request.form
-            contact = {"name": form.get("name"), "phone": form.get("phone"), "email": form.get("email")}
-            selected = form.get("slot") or ""
-            try:
-                cleaned = ob.clean_contact(**contact)
-                booked = ob.book(page.id, page.tenant_id, selected, cleaned, form.get("submission"))
-            except ob.BookingError as exc:
-                error = str(exc)
-                if exc.code == "taken":
-                    selected = None  # Auswahl wurde aktualisiert - die alte Zeit gibt es nicht mehr
-            else:
-                if booked.created:
-                    _confirm_by_mail(page.tenant_id, booked.event_id, cleaned, page.title)
-                local = to_local(booked.start)
-                ref = _confirm_token(page.tenant_id, booked.event_id) if booked.event_id else "1"
-                session[key] = {"day": f"{WEEKDAYS[local.weekday()]}, {local.strftime('%d.%m.%Y')}", "time": local.strftime("%H:%M"),
-                                "email": cleaned.get("email") or "", "ref": ref}
-                return redirect(url_for("public_booking.legacy", token=page.slug, gebucht=ref), 303)
-        days = _office_days(page)
-        return _page("public_booking/office.html", 409 if error else 200, view=view, days=days, error=error, contact=contact,
-                     selected=selected, submission=secrets.token_urlsafe(16), has_free=any(d["items"] for d in days),
-                     returning=bool(request.args.get("gebucht")) and not error)
+        url = url_for("public_booking.legacy", token=page.slug)
+        return _flow(view, kind="office", ref=page, ok_key=f"ob_ok_{page.id}", again_url=url, self_url=url)

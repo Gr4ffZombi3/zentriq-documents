@@ -16,7 +16,7 @@ from app.services import booking_confirmation as bc
 from app.services import booking_links as bl
 from app.services.timetracking.clock import to_local
 from app.tenancy import bypass_tenant_scope
-from tests.test_booking_links import _csrf, _open_link, _slots, no_ai, setup  # noqa: F401
+from tests.test_booking_links import _csrf, _open_link, _slots, no_ai, picker_slots, setup  # noqa: F401
 from tests.test_customer_notes import office  # noqa: F401
 from tests.test_permissions_security import login, world  # noqa: F401
 
@@ -71,7 +71,7 @@ def _body(msg):
 
 def _book(client, token, slot, name, email, page=None, phone="0171 1234567"):
     page = page or client.get(f"/termin/buchen/{token}").get_data(as_text=True)
-    return client.post(f"/termin/buchen/{token}", data={"slot": slot, "submission": _csrf(page), "name": name, "phone": phone, "email": email})
+    return client.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": slot, "submission": _csrf(page), "name": name, "phone": phone, "email": email})
 
 
 def test_two_bookings_same_link_each_address_gets_exactly_its_own(app, setup, smtp):
@@ -97,7 +97,7 @@ def test_two_bookings_same_link_each_address_gets_exactly_its_own(app, setup, sm
         assert f"Guten Tag {name}," in body and other not in body  # nur die eigene Buchung
         assert start.strftime("%d.%m.%Y") in body and start.strftime("%H:%M") in body
         assert start.strftime("%d.%m.%Y") in _hdr(msg, "Subject") and "Agentur Test" in _hdr(msg, "Subject")
-        assert "Dauer:    30 Minuten" in body and "Beratungsgespräch" in body
+        assert "Dauer:    30 Minuten" in body and "Termin:   Kfz-Versicherung" in body
         assert "Agentur Test" in body and "Musterstraße 1, 10115 Berlin" in body
         assert _hdr(msg, "From") == "Agentur Test <termine@zentriq.test>"  # Buero als Name, Adresse vom IONOS-Zugang
         assert msg["Reply-To"] == "kontakt@agentur-test.example"
@@ -138,7 +138,7 @@ def test_proposal_link_and_office_page_also_confirm(app, setup, smtp):
     body = _body(smtp.sent[0])
     # Terminart Telefon ohne Nummer: Hinweis statt Ort
     assert "Telefontermin" in body and "Telefonnummer" in body and "Ort:" not in body
-    client.post(f"/termin/buchen/{token}", data={"slot": _slot(day, "10:00"), "name": "Kundin Drei", "email": "drei@kunde.example"})
+    client.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": _slot(day, "10:00"), "name": "Kundin Drei", "email": "drei@kunde.example"})
     assert len(smtp.sent) == 1
 
 
@@ -164,7 +164,7 @@ def test_smtp_failure_keeps_booking_and_is_visible_and_resendable(app, setup, sm
     r = _book(client, token, slots[0], "Kundin Eins", "eins@kunde.example")
     assert r.status_code == 303 and "Ihr Termin ist gebucht" in client.get(r.headers["Location"]).get_data(as_text=True)
     with bypass_tenant_scope():
-        assert CalendarEvent.query.filter(CalendarEvent.title == "Beratungsgespräch – Kundin Eins").count() == 1
+        assert CalendarEvent.query.filter(CalendarEvent.title == "Vor Ort: Kfz-Versicherung – Kundin Eins").count() == 1
         row = BookingConfirmation.query.one()
         assert row.status == "failed" and "SMTPRecipientsRefused" in row.error
         assert SystemErrorEvent.query.filter(SystemErrorEvent.location == "Buchungsbestätigung").count() == 1
@@ -206,10 +206,12 @@ def test_office_page_booking_confirms_once(app, setup, smtp):
     assert r.status_code == 302
     client = app.test_client()
     page = client.get("/termin/agentur-test").get_data(as_text=True)
-    slot = re.findall(r'name="slot" value="([^"]+)"', page)[0]
-    data = {"slot": slot, "name": "Kunde Vier", "phone": "", "email": "vier@kunde.example", "submission": _csrf(page)}
+    slot = picker_slots(page, 45)[0]
+    data = {"concern": "mehr", "minutes": "45", "topics": "Hausrat und Haftpflicht", "mode": "vor_ort", "slot": slot, "name": "Kunde Vier", "phone": "", "email": "vier@kunde.example", "submission": _csrf(page)}
     assert client.post("/termin/agentur-test", data=data).status_code == 303
     assert client.post("/termin/agentur-test", data=data).status_code == 303
     assert [m["To"] for m in smtp.sent] == ["vier@kunde.example"]
     body = _body(smtp.sent[0])
     assert "Dauer:    45 Minuten" in body and "Ort:      Musterstraße 1, 10115 Berlin" in body
+    assert "Termin:   Weitere Versicherungen oder mehrere Themen" in body and "Themen:   Hausrat und Haftpflicht" in body
+    assert "Art:      Termin vor Ort" in body

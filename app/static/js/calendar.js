@@ -528,7 +528,7 @@
       pc.appendChild(el("span", "zq-pending-tag", "Noch keiner Kundenakte zugeordnet"));
       fact("Kunde", null, pc);
     }
-    fact("Art", e.location_label); fact("Ort", e.location); fact("Notiz", e.note);
+    fact("Art", e.location_label); fact("Anliegen", e.concern_label); fact("Themen", e.topics); fact("Ort", e.location); fact("Notiz", e.note);
     fact("Geändert", (e.updated_by || "–") + ", " + (e.updated_at || ""));
     p.appendChild(dl);
     var actions = el("div", "cal-pop-actions");

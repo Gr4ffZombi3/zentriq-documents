@@ -227,9 +227,10 @@ def _rules(link: BookingLink) -> tuple[int, int]:
     return (int(s.lead_minutes or 0), int(s.buffer_minutes or 0)) if s else (0, 0)
 
 
-def free_times(link: BookingLink, now: datetime | None = None) -> list[datetime]:
+def free_times(link: BookingLink, now: datetime | None = None, minutes: int | None = None) -> list[datetime]:
     """Freie Startzeiten (UTC, naiv). Aufruf im Mandanten-Kontext des Links.
-    proposal: freigegebene Zeiten, soweit frei. open: live aus der Kalenderverfuegbarkeit."""
+    proposal: freigegebene Zeiten, soweit frei. open: live aus der Kalenderverfuegbarkeit - fuer die
+    gewaehlte Dauer (minutes, Standard: Dauer des Links), die GESAMTE Zeitspanne muss frei sein."""
     from app.services.availability import _busy, bookable_days, settings
 
     now = now or utcnow_naive()
@@ -238,7 +239,7 @@ def free_times(link: BookingLink, now: datetime | None = None) -> list[datetime]
             return []
         s = settings()
         horizon = int(s.horizon_days or 14) if s else 14
-        return [t for _day, times in bookable_days(link.assignee, link.minutes, horizon, now=now, s=s) for t in times]
+        return [t for _day, times in bookable_days(link.assignee, int(minutes or link.minutes), horizon, now=now, s=s) for t in times]
     lead, buffer = _rules(link)
     out = []
     for offer in link.offers or []:
@@ -324,7 +325,7 @@ def clean_contact(link: BookingLink, name: str | None, phone: str | None, email:
     return {"name": name, "phone": phone, "email": email}
 
 
-def book(link_id: int, tenant_id: int, start_value: str, contact: dict, submission: str | None) -> Booked:
+def book(link_id: int, tenant_id: int, start_value: str, contact: dict, submission: str | None, req=None) -> Booked:
     """Bucht genau einen Termin. Wirft LinkError(code) mit kundengerechter Meldung:
     gone (widerrufen/abgelaufen), used (bereits gebucht), taken (Zeit belegt/nicht frei), busy."""
     from app.services import calendar as cal
@@ -344,7 +345,9 @@ def book(link_id: int, tenant_id: int, start_value: str, contact: dict, submissi
             if link is None or link.deleted_at is not None:
                 raise LinkError("Dieser Buchungslink ist nicht mehr gültig.", "gone")
             if is_open(link):
-                return _book_open(link, start_value, contact, submission)
+                if req is None:
+                    raise LinkError("Bitte wählen Sie Anliegen und Terminart.", "taken")
+                return _book_open(link, start_value, req, submission)
             existing = booked_event(link)
             if existing is not None or link.booking_count >= link.max_bookings:
                 if existing is not None and submission and link.last_submission == submission:
@@ -387,14 +390,17 @@ def book(link_id: int, tenant_id: int, start_value: str, contact: dict, submissi
             lock.release()
 
 
-def _book_open(link: BookingLink, start_value: str, contact: dict, submission: str | None) -> Booked:
-    """Allgemeiner Link: unter der Kalendersperre (Aufrufer) erneut gegen den Kalender pruefen und buchen.
-    Jede Formularanzeige hat eine eigene Kennung - erneutes Senden ergibt denselben Termin
-    (client_ref "blo-<link>-<kennung>"), zwei Kunden buchen nie dieselbe Zeit."""
+def _book_open(link: BookingLink, start_value: str, req, submission: str | None) -> Booked:
+    """Allgemeiner Link: unter der Kalendersperre (Aufrufer) die GESAMTE Zeitspanne der gewaehlten Dauer erneut
+    gegen den Kalender pruefen und buchen. Jede Formularanzeige hat eine eigene Kennung - erneutes Senden ergibt
+    denselben Termin (client_ref "blo-<link>-<kennung>"), zwei Kunden buchen nie dieselbe Zeit."""
+    from app.services import booking_concerns as bc
     from app.services import calendar as cal
 
     if link.revoked_at is not None:
         raise LinkError("Dieser Buchungslink wurde zurückgezogen.", "gone")
+    if req.minutes not in bc.allowed_minutes(req.concern):
+        raise LinkError("Diese Termindauer ist für das gewählte Anliegen nicht möglich.", "taken")
     ref = re.sub(r"[^A-Za-z0-9_-]", "", submission or "")[:40]
     if len(ref) < 8:
         raise LinkError("Die Seite ist veraltet. Bitte neu laden und erneut buchen.", "taken")
@@ -404,26 +410,26 @@ def _book_open(link: BookingLink, start_value: str, contact: dict, submission: s
         return Booked(existing.starts_at, False, existing.id)  # Doppelklick / Antwort verloren: gleiche Bestaetigung
     try:
         local = _parse_local(start_value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, LinkError):
         raise LinkError("Bitte eine Uhrzeit auswählen.", "taken") from None
     start = local_to_utc_naive(local.date(), local.time())
-    if start not in free_times(link):
+    if start not in free_times(link, minutes=req.minutes):
         raise LinkError("Diese Uhrzeit ist leider nicht mehr frei.", "taken")
     actor = _actor(link)
     customer = Customer.query.filter(Customer.id == link.customer_id).first() if link.customer_id else None
-    who = customer.name if customer else contact.get("name", "")
-    note_lines = ["Gebucht über den allgemeinen Buchungslink (ohne Anmeldung)."]
-    if contact:
-        note_lines.append("Kontakt: " + ", ".join(v for v in (contact.get("name"), contact.get("phone"), contact.get("email")) if v))
+    who = customer.name if customer else req.contact.get("name", "")
+    s = OfficeSettings.query.first()
+    fields = bc.event_fields(req, who=who, address=(s.address or "") if s else "", source="den allgemeinen Buchungslink")
     link.booking_count += 1
     link.used_at = utcnow_naive()
     link.last_submission = ref
     event, created, _conflicts = cal.create_event(
         actor,
-        {"title": f"{link.title} – {who}"[:200], "start": local.strftime("%Y-%m-%dT%H:%M"),
-         "end": cal.local_iso(start + timedelta(minutes=link.minutes)), "assignee_id": link.assignee_user_id,
-         "customer_id": customer.id if customer else None, "location_kind": link.location_kind or "", "note": "\n".join(note_lines)},
-        client_ref=client_ref,
+        {"title": fields["title"], "start": local.strftime("%Y-%m-%dT%H:%M"),
+         "end": cal.local_iso(start + timedelta(minutes=req.minutes)), "assignee_id": link.assignee_user_id,
+         "customer_id": customer.id if customer else None, "location_kind": fields["location_kind"],
+         "location": fields["location"], "note": fields["note"]},
+        client_ref=client_ref, extra=fields["extra"],
     )
     current_app.logger.info("booking_link.booked_open link=%s event=%s created=%s", link.id, event.id, created)
     return Booked(event.starts_at, created, event.id)

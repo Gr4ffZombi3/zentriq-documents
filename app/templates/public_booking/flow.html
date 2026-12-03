@@ -1,0 +1,286 @@
+{#- Oeffentliche Terminbuchung (Buero-Link /termin/<adresse> und allgemeine Buchungslinks):
+    1 Anliegen (+ Dauer/Themen) -> 2 Terminart -> 3 Tag und Uhrzeit -> 4 Kontakt -> 5 Zusammenfassung.
+    durations: {30: [Tag, ...], 45: [...], 60: [...]} - je Dauer nur Startzeiten, an denen die GESAMTE Zeitspanne
+    frei ist. Je Dauer ein eigener Kalender; nur der aktive ist sichtbar und sendet (die anderen sind disabled).
+    Alles wird serverseitig erneut geprueft (booking_concerns.parse_request, Buchung unter Kalendersperre). -#}
+{% extends "public_booking/_base.html" %}
+
+{% macro picker(days, minutes, is_active, selected) -%}
+  {%- set MON = ['', 'Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sep.', 'Okt.', 'Nov.', 'Dez.'] -%}
+  <div class="picker" data-picker data-minutes="{{ minutes }}"{% if not is_active %} hidden{% endif %}>
+    <div class="cal-wrap">
+      <div>
+        <div class="cal" data-cal hidden>
+          <div class="cal-head" aria-hidden="true"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
+          <div class="cal-days" role="group" aria-label="Tag wählen">
+            {%- for d in days %}
+              <button type="button" class="cal-day" data-day="{{ d.iso }}"{% if loop.first %} style="grid-column-start: {{ d.wd }}"{% endif %}
+                      aria-pressed="false" aria-label="{{ d.label }}{{ ' – nicht verfügbar' if not d['items'] else ' – ' ~ d['items'] | length ~ ' freie Zeiten' }}"{{ ' disabled' if not d['items'] }}>
+                <span class="cal-num">{{ d.num }}</span>
+                {%- if loop.first or d.num == 1 %}<span class="cal-mon">{{ MON[d.month] }}</span>{% endif %}
+              </button>
+            {%- endfor %}
+          </div>
+          <ul class="legend" aria-hidden="true"><li><i></i>verfügbar</li><li><i class="sel"></i>ausgewählt</li><li><i class="off"></i>nicht verfügbar</li></ul>
+        </div>
+      </div>
+      <div>
+        {%- for d in days if d['items'] %}
+          <section class="day-panel" data-panel="{{ d.iso }}">
+            <h3>{{ d.label }}</h3>
+            <p class="day-title" data-day-title hidden>{{ d.label }}</p>
+            <div class="slots">
+              {%- for item in d['items'] %}
+                <label class="slot"><input type="radio" name="slot" value="{{ item.value }}" data-day-label="{{ d.label }}" data-time="{{ item.time }}" required{% if not is_active %} disabled{% endif %}{% if is_active and selected == item.value %} checked{% endif %}><span>{{ item.time }}</span></label>
+              {%- endfor %}
+            </div>
+          </section>
+        {%- else %}
+          <p class="hint" data-booking-none>Für {{ minutes }} Minuten ist derzeit kein zusammenhängender Zeitraum frei. Bitte wählen Sie eine kürzere Dauer oder wenden Sie sich an das Büro.</p>
+        {%- endfor %}
+      </div>
+    </div>
+  </div>
+{%- endmacro %}
+
+{% block aside %}
+  <section class="office-card side-summary" data-side-summary hidden aria-hidden="true">
+    <h2>Ihre Auswahl</h2>
+    <dl class="facts" data-summary-list></dl>
+  </section>
+{% endblock %}
+
+{% block content %}
+{%- set concern = form.get('concern') or '' -%}
+{%- set mode = fixed_mode or form.get('mode') or '' -%}
+{%- set active = (form.get('minutes') | int) if (concern == 'mehr' and (form.get('minutes') | int) in [30, 45, 60]) else 30 -%}
+{%- set address = view.address or '' -%}
+<form method="post" class="content" data-booking-form data-flow novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="submission" value="{{ submission }}">
+  {% if error %}<p class="error" role="alert" data-booking-error data-error-field="{{ error_field }}">{{ error }}</p>{% endif %}
+  {% if returning %}<p class="note" data-booking-returning>Sie haben bereits gebucht? Ihre Bestätigung finden Sie in Ihrer E-Mail. Für Änderungen wenden Sie sich bitte an das Büro{% if view.phone %} unter {{ view.phone }}{% endif %}.</p>{% endif %}
+  {% if not has_free %}<p class="note" data-booking-none-all>Zurzeit sind keine Termine frei. Bitte versuchen Sie es später erneut oder wenden Sie sich direkt an das Büro.</p>{% endif %}
+
+  <section class="card" data-step="concern">
+    <div class="step-head"><span class="step-no" aria-hidden="true">1</span><h2 id="h-concern">Worum geht es bei Ihrem Termin?</h2></div>
+    <div class="options" role="radiogroup" aria-labelledby="h-concern">
+      <label class="option"><input type="radio" name="concern" value="kfz" required {{ 'checked' if concern == 'kfz' }} data-concern>
+        <span class="option-box"><span class="option-dot" aria-hidden="true"></span><span><span class="option-title">{{ concerns.kfz.label }}</span><span class="option-sub">30 Minuten</span></span></span></label>
+      <label class="option"><input type="radio" name="concern" value="mehr" {{ 'checked' if concern == 'mehr' }} data-concern>
+        <span class="option-box"><span class="option-dot" aria-hidden="true"></span><span><span class="option-title">{{ concerns.mehr.label }}</span><span class="option-sub">30, 45 oder 60 Minuten</span></span></span></label>
+    </div>
+    <p class="hint" data-concern-hint>Für Fragen rund um Ihre Kfz-Versicherung planen wir 30 Minuten ein. Wenn Sie weitere Versicherungen oder mehrere Themen besprechen möchten, können Sie mehr Zeit auswählen.</p>
+    <div class="reveal" data-more {% if concern != 'mehr' %}hidden{% endif %}>
+      <fieldset class="seg-field" style="border:0;margin:0;padding:0">
+        <legend class="field-label">Wie viel Zeit möchten Sie einplanen? <span class="req" aria-hidden="true">*</span></legend>
+        <div class="seg">
+          {% for m in concerns.mehr.minutes %}<label><input type="radio" name="minutes" value="{{ m }}" data-minutes-choice {{ 'checked' if concern == 'mehr' and active == m }} {{ 'disabled' if concern != 'mehr' }}><span>{{ m }} Min.</span></label>{% endfor %}
+        </div>
+      </fieldset>
+      <label class="field{{ ' is-invalid' if error_field == 'topics' }}"><span class="field-label">Welche Themen möchten Sie besprechen? <span class="req" aria-hidden="true">*</span></span>
+        <textarea name="topics" maxlength="500" data-topics {{ 'disabled' if concern != 'mehr' }} placeholder="z. B. Hausrat, Haftpflicht und Altersvorsorge">{{ form.get('topics') or '' }}</textarea>
+        <span class="field-hint">So kann sich das Büro auf Ihren Termin vorbereiten.</span></label>
+    </div>
+  </section>
+
+  <section class="card" data-step="mode">
+    <div class="step-head"><span class="step-no" aria-hidden="true">2</span><h2 id="h-mode">Wie möchten Sie beraten werden?</h2></div>
+    {% if fixed_mode %}
+      <p class="mode-info" data-mode-fixed="{{ fixed_mode }}">{{ modes.get(fixed_mode) or 'Videotermin' }}{% if fixed_mode == 'telefon' %} – wir rufen Sie zur vereinbarten Zeit an.{% elif fixed_mode == 'vor_ort' and address %} – {{ address }}{% endif %}</p>
+    {% else %}
+      <div class="options" role="radiogroup" aria-labelledby="h-mode">
+        <label class="option"><input type="radio" name="mode" value="telefon" required {{ 'checked' if mode == 'telefon' }} data-mode>
+          <span class="option-box"><span class="option-dot" aria-hidden="true"></span><span><span class="option-title">Telefontermin</span><span class="option-sub">Wir rufen Sie an</span></span></span></label>
+        <label class="option"><input type="radio" name="mode" value="vor_ort" {{ 'checked' if mode == 'vor_ort' }} data-mode>
+          <span class="option-box"><span class="option-dot" aria-hidden="true"></span><span><span class="option-title">Termin vor Ort</span><span class="option-sub">Persönlich im Büro</span></span></span></label>
+      </div>
+      <p class="mode-info" data-mode-info="telefon" {% if mode != 'telefon' %}hidden{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg><span>Wir rufen Sie zur vereinbarten Zeit an. Bitte geben Sie unten Ihre Telefonnummer an.</span></p>
+      <p class="mode-info" data-mode-info="vor_ort" {% if mode != 'vor_ort' %}hidden{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span data-office-address>{% if address %}Sie besuchen uns im Büro: <strong>{{ address }}</strong>{% else %}Die Anschrift erhalten Sie vom Büro.{% endif %}</span></p>
+    {% endif %}
+  </section>
+
+  <section class="card" data-step="time">
+    <div class="step-head"><span class="step-no" aria-hidden="true">3</span><h2>Tag und Uhrzeit wählen</h2></div>
+    <p class="hint" style="margin:-0.4rem 0 1rem" data-time-hint>Angezeigt werden Zeiten, an denen <strong data-duration-label>{{ active }} Minuten</strong> am Stück frei sind.</p>
+    <p class="reset-note" data-slot-reset role="status" hidden></p>
+    {% for minutes, days in durations.items() %}{{ picker(days, minutes, minutes == active, selected) }}{% endfor %}
+  </section>
+
+  {% if needs_contact %}
+  <section class="card" data-step="contact">
+    <div class="step-head"><span class="step-no" aria-hidden="true">4</span><h2>Ihre Kontaktdaten</h2></div>
+    <label class="field{{ ' is-invalid' if error_field == 'name' }}" style="margin-top:0"><span class="field-label">Name <span class="req" aria-hidden="true">*</span></span>
+      <input name="name" autocomplete="name" required maxlength="120" value="{{ form.get('name') or '' }}"></label>
+    <div class="field-row">
+      <label class="field{{ ' is-invalid' if error_field == 'phone' }}"><span class="field-label"><span data-phone-label>Telefon</span> <span class="req" data-phone-req aria-hidden="true" {% if mode != 'telefon' %}hidden{% endif %}>*</span></span>
+        <input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="30" value="{{ form.get('phone') or '' }}" data-phone {{ 'required' if mode == 'telefon' }}></label>
+      <label class="field{{ ' is-invalid' if error_field == 'email' }}"><span class="field-label">E-Mail</span>
+        <input name="email" type="email" autocomplete="email" maxlength="255" value="{{ form.get('email') or '' }}"></label>
+    </div>
+    <p class="hint" data-contact-hint>Telefon oder E-Mail genügt – beim Telefontermin benötigen wir Ihre Telefonnummer. Mit E-Mail-Adresse erhalten Sie zusätzlich eine Bestätigung.</p>
+  </section>
+  {% endif %}
+
+  <section class="card" data-step="summary">
+    <div class="step-head"><span class="step-no" aria-hidden="true">{{ 5 if needs_contact else 4 }}</span><h2>Zusammenfassung</h2></div>
+    <dl class="facts" data-summary data-summary-list>
+      <dt>Anliegen</dt><dd class="missing">noch nicht gewählt</dd>
+    </dl>
+    <button type="submit" data-booking-submit>Termin verbindlich buchen</button>
+    <p class="hint">Mit dem Klick buchen Sie den Termin verbindlich. Für Änderungen wenden Sie sich bitte an das Büro{% if view.phone %} unter <a href="tel:{{ view.phone | replace(' ', '') }}">{{ view.phone }}</a>{% endif %}.</p>
+  </section>
+</form>
+
+<script>
+(function () {
+  var form = document.querySelector("[data-flow]");
+  if (!form) return;
+  var ADDRESS = {{ address | tojson }}, FIXED = {{ (fixed_mode or '') | tojson }};
+  var CONCERNS = {kfz: "Kfz-Versicherung", mehr: "Weitere Versicherungen oder mehrere Themen"};
+  var MODES = {telefon: "Telefontermin", vor_ort: "Termin vor Ort", video: "Videotermin"};
+  var pickers = form.querySelectorAll("[data-picker]");
+  var reset = form.querySelector("[data-slot-reset]");
+  var lastValue = null, lastLabel = null, openDay = null;
+  function $(sel) { return form.querySelector(sel); }
+  function val(name) { var el = form.querySelector('[name="' + name + '"]:checked'); return el ? el.value : ""; }
+  function each(list, fn) { Array.prototype.forEach.call(list, fn); }
+
+  function concern() { return val("concern"); }
+  function mode() { return FIXED || val("mode"); }
+  function minutes() { return concern() === "mehr" ? (parseInt(val("minutes"), 10) || 30) : 30; }
+  function activePicker() { var m = String(minutes()), out = null; each(pickers, function (p) { if (p.getAttribute("data-minutes") === m) out = p; }); return out; }
+
+  // Kalender: Tag waehlen -> Uhrzeiten dieses Tags. Ohne JS bleibt die Liste aller Tage.
+  function showDay(p, iso) {
+    each(p.querySelectorAll("[data-day]"), function (d) { d.setAttribute("aria-pressed", d.getAttribute("data-day") === iso ? "true" : "false"); });
+    var any = false;
+    each(p.querySelectorAll("[data-panel]"), function (panel) { var on = panel.getAttribute("data-panel") === iso; panel.hidden = !on; any = any || on; });
+    if (any) openDay = iso;
+  }
+  each(pickers, function (p) {
+    p.classList.add("is-js");
+    p.querySelector("[data-cal]").hidden = false;
+    each(p.querySelectorAll("[data-day-title]"), function (t) { t.hidden = false; });
+    each(p.querySelectorAll("[data-day]"), function (d) {
+      d.addEventListener("click", function () {
+        showDay(p, d.getAttribute("data-day"));
+        if (window.matchMedia("(max-width: 52rem)").matches) { var panel = p.querySelector('[data-panel="' + d.getAttribute("data-day") + '"]'); if (panel) panel.scrollIntoView({behavior: "smooth", block: "nearest"}); }
+      });
+    });
+  });
+  function initDay(p, preferIso) {
+    var checked = p.querySelector('input[name="slot"]:checked');
+    var iso = checked ? checked.closest("[data-panel]").getAttribute("data-panel") : null;
+    if (!iso && preferIso && p.querySelector('[data-panel="' + preferIso + '"]')) iso = preferIso;
+    if (!iso) { var first = p.querySelector("[data-day]:not([disabled])"); iso = first ? first.getAttribute("data-day") : ""; }
+    showDay(p, iso);
+  }
+
+  // Dauer wechseln: passenden Kalender zeigen, gewaehlte Uhrzeit erneut pruefen.
+  function switchDuration() {
+    var p = activePicker();
+    var prev = form.querySelector('input[name="slot"]:checked:not([disabled])');
+    if (prev) { lastValue = prev.value; lastLabel = prev.getAttribute("data-day-label") + ", " + prev.getAttribute("data-time") + " Uhr"; }
+    each(pickers, function (other) {
+      var on = other === p;
+      other.hidden = !on;
+      each(other.querySelectorAll('input[name="slot"]'), function (i) { i.disabled = !on; if (!on) i.checked = false; });
+    });
+    $("[data-duration-label]").textContent = minutes() + " Minuten";
+    reset.hidden = true;
+    if (lastValue && p) {
+      var same = p.querySelector('input[name="slot"][value="' + lastValue + '"]');
+      if (same) { same.checked = true; }
+      else {
+        reset.textContent = "Ihre gewählte Uhrzeit (" + lastLabel + ") ist für " + minutes() + " Minuten leider nicht frei. Bitte wählen Sie eine neue Uhrzeit.";
+        reset.hidden = false;
+        lastValue = null;
+      }
+    }
+    if (p) initDay(p, openDay);
+  }
+
+  function syncConcern() {
+    var c = concern(), more = $("[data-more]");
+    more.hidden = c !== "mehr";
+    each(form.querySelectorAll("[data-minutes-choice]"), function (i) { i.disabled = c !== "mehr"; });
+    $("[data-topics]").disabled = c !== "mehr";
+    $("[data-topics]").required = c === "mehr";
+    if (c === "mehr" && !val("minutes")) { var first = form.querySelector('[data-minutes-choice][value="30"]'); if (first) first.checked = true; }
+  }
+  function syncMode() {
+    var m = mode();
+    each(form.querySelectorAll("[data-mode-info]"), function (el) { el.hidden = el.getAttribute("data-mode-info") !== m; });
+    var phone = $("[data-phone]");
+    if (phone) {
+      phone.required = m === "telefon";
+      $("[data-phone-req]").hidden = m !== "telefon";
+      $("[data-phone-label]").textContent = m === "telefon" ? "Telefonnummer für den Rückruf" : "Telefon";
+    }
+  }
+
+  function addTime(hm, add) { var p = hm.split(":"), t = parseInt(p[0], 10) * 60 + parseInt(p[1], 10) + add; return ("0" + Math.floor(t / 60)).slice(-2) + ":" + ("0" + (t % 60)).slice(-2); }
+  function summary() {
+    var rows = [], c = concern(), m = mode(), slot = form.querySelector('input[name="slot"]:checked:not([disabled])');
+    var phone = $("[data-phone]"), topics = $("[data-topics]");
+    rows.push(["Anliegen", c ? CONCERNS[c] : null]);
+    if (c === "mehr" && topics && topics.value.trim()) rows.push(["Themen", topics.value.trim()]);
+    rows.push(["Terminart", m ? MODES[m] : null]);
+    rows.push(["Datum", slot ? slot.getAttribute("data-day-label") : null]);
+    if (slot) { rows.push(["Beginn", slot.getAttribute("data-time") + " Uhr"]); rows.push(["Ende", addTime(slot.getAttribute("data-time"), minutes()) + " Uhr"]); }
+    rows.push(["Dauer", c ? minutes() + " Minuten" : null]);
+    if (m === "vor_ort") rows.push(["Anschrift", ADDRESS || "wird vom Büro mitgeteilt"]);
+    if (m === "telefon") rows.push(["Rückrufnummer", phone && phone.value.trim() ? phone.value.trim() : null]);
+    each(form.ownerDocument.querySelectorAll("[data-summary-list]"), function (dl) {
+      dl.innerHTML = "";
+      rows.forEach(function (r) {
+        var dt = document.createElement("dt"), dd = document.createElement("dd");
+        dt.textContent = r[0]; dd.textContent = r[1] || "noch offen"; if (!r[1]) dd.className = "missing";
+        dl.appendChild(dt); dl.appendChild(dd);
+      });
+    });
+    var side = document.querySelector("[data-side-summary]");
+    if (side) { side.hidden = !(c || m || slot); side.setAttribute("aria-hidden", "true"); }
+  }
+
+  form.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.matches("[data-concern]")) { syncConcern(); switchDuration(); }
+    else if (t.matches("[data-minutes-choice]")) { switchDuration(); }
+    else if (t.matches("[data-mode]")) { syncMode(); }
+    else if (t.name === "slot") { reset.hidden = true; lastValue = t.value; }
+    summary();
+  });
+  form.addEventListener("input", function (e) { if (e.target.matches("[data-phone], [data-topics]")) summary(); });
+
+  // Pruefen vor dem Absenden (der Server prueft zusaetzlich alles erneut).
+  form.addEventListener("submit", function (e) {
+    var problem = null, focus = null;
+    if (!concern()) { problem = "Bitte wählen Sie aus, worum es bei Ihrem Termin geht."; focus = $("[data-concern]"); }
+    else if (concern() === "mehr" && $("[data-topics]").value.trim().length < 3) { problem = "Bitte nennen Sie kurz, welche Themen Sie besprechen möchten."; focus = $("[data-topics]"); }
+    else if (!mode()) { problem = "Bitte wählen Sie, ob Sie einen Telefontermin oder einen Termin vor Ort möchten."; focus = $("[data-mode]"); }
+    else if (!form.querySelector('input[name="slot"]:checked:not([disabled])')) { problem = "Bitte wählen Sie einen Tag und eine Uhrzeit."; focus = activePicker(); }
+    else if ($('[name="name"]') && $('[name="name"]').value.trim().length < 2) { problem = "Bitte Ihren Namen angeben."; focus = $('[name="name"]'); }
+    else if (mode() === "telefon" && $("[data-phone]") && !$("[data-phone]").value.trim()) { problem = "Für einen Telefontermin benötigen wir Ihre Telefonnummer."; focus = $("[data-phone]"); }
+    else if ($("[data-phone]") && !$("[data-phone]").value.trim() && !$('[name="email"]').value.trim()) { problem = "Bitte eine Telefonnummer oder E-Mail-Adresse angeben, damit wir Sie erreichen können."; focus = $("[data-phone]"); }
+    if (problem) {
+      e.preventDefault();
+      var box = form.querySelector("[data-client-error]");
+      if (!box) { box = document.createElement("p"); box.className = "error"; box.setAttribute("role", "alert"); box.setAttribute("data-client-error", ""); }
+      box.textContent = problem;
+      var step = focus && focus.closest ? focus.closest(".card") : null;
+      (step || form).insertBefore(box, step ? step.children[1] : form.firstChild);
+      if (focus) { focus.scrollIntoView({behavior: "smooth", block: "center"}); if (focus.focus) focus.focus({preventScroll: true}); }
+      return;
+    }
+    var b = form.querySelector("[data-booking-submit]");
+    if (b) setTimeout(function () { b.disabled = true; b.classList.add("is-busy"); b.textContent = "Wird gebucht …"; }, 0);
+  });
+
+  syncConcern(); syncMode();
+  each(pickers, function (p) { if (!p.hidden) initDay(p, null); });
+  summary();
+})();
+</script>
+{% endblock %}

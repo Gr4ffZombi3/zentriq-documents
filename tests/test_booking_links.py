@@ -28,6 +28,11 @@ def no_ai(monkeypatch):
 
 
 @pytest.fixture()
+def app(app_file_db):  # gleichzeitige Buchungen (Threads): eigene DB-Verbindung je Thread (siehe conftest)
+    return app_file_db
+
+
+@pytest.fixture()
 def setup(app, office):
     with bypass_tenant_scope():
         _db.session.add(OfficeSettings(tenant_id=office.tenant_a.id, hours={str(d): ["08:00", "18:00"] for d in range(1, 8)},
@@ -114,11 +119,11 @@ def test_booking_flow_double_submit_and_internal_visibility(app, setup):
     admin, token, day = _create(app, setup)
     anon = app.test_client()
     sub = _csrf(anon.get(f"/termin/buchen/{token}").get_data(as_text=True))
-    r = anon.post(f"/termin/buchen/{token}", data={"slot": _slot(day, "14:00"), "submission": sub, "customer_id": "999", "assignee_id": "1"})
+    r = anon.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": _slot(day, "14:00"), "submission": sub, "customer_id": "999", "assignee_id": "1"})
     assert r.status_code == 303
     page = anon.get(f"/termin/buchen/{token}").get_data(as_text=True)
     assert "Ihr Termin ist gebucht" in page and day.strftime("%d.%m.%Y") in page and "14:00" in page and "Beratungsgespräch" in page
-    again = anon.post(f"/termin/buchen/{token}", data={"slot": _slot(day, "14:00"), "submission": sub}, follow_redirects=True)
+    again = anon.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": _slot(day, "14:00"), "submission": sub}, follow_redirects=True)
     assert "Ihr Termin ist gebucht" in again.get_data(as_text=True)
     with bypass_tenant_scope():
         [event] = CalendarEvent.query.filter(CalendarEvent.client_ref.like("bl-%")).all()
@@ -144,7 +149,7 @@ def test_slot_taken_meanwhile_shows_remaining_times(app, setup):
     r = admin.post("/kalender/api/termine", json={"title": "Intern", "start": _slot(day, "10:00"), "end": _slot(day, "10:30"),
                                                    "assignee_id": setup.laura_id})
     assert r.status_code == 201
-    r = anon.post(f"/termin/buchen/{token}", data={"slot": _slot(day, "10:00"), "submission": sub})
+    r = anon.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": _slot(day, "10:00"), "submission": sub})
     html = r.get_data(as_text=True)
     assert r.status_code == 409 and "nicht mehr frei" in html
     assert re.findall(r'name="slot" value="([^"]+)"', html) == [_slot(day, "11:00"), _slot(day, "14:00")]
@@ -155,7 +160,7 @@ def test_manipulated_requests(app, setup):
     anon = app.test_client()
     sub = _csrf(anon.get(f"/termin/buchen/{token}").get_data(as_text=True))
     # nicht freigegebene Uhrzeit
-    r = anon.post(f"/termin/buchen/{token}", data={"slot": _slot(day, "12:00"), "submission": sub})
+    r = anon.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": _slot(day, "12:00"), "submission": sub})
     assert r.status_code == 409 and "nicht freigegeben" in r.get_data(as_text=True)
     # fremdes/geratenes Token, IDs im Pfad
     for path in (f"/termin/{token[:-1]}x", "/termin/1", f"/termin/{setup.karl_id}", "/termin/../kalender"):
@@ -174,9 +179,9 @@ def test_contact_required_without_customer(app, setup):
     html = anon.get(f"/termin/buchen/{token}").get_data(as_text=True)
     assert 'name="name"' in html and 'name="phone"' in html
     sub = _csrf(html)
-    r = anon.post(f"/termin/buchen/{token}", data={"slot": _slot(day, "10:00"), "submission": sub, "name": "Eva Probe"})
+    r = anon.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": _slot(day, "10:00"), "submission": sub, "name": "Eva Probe"})
     assert r.status_code == 409 and "Telefonnummer oder E-Mail" in r.get_data(as_text=True)
-    r = anon.post(f"/termin/buchen/{token}", data={"slot": _slot(day, "10:00"), "submission": sub, "name": "Eva Probe", "phone": "0171 1112223"})
+    r = anon.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": _slot(day, "10:00"), "submission": sub, "name": "Eva Probe", "phone": "0171 1112223"})
     assert r.status_code == 303
     with bypass_tenant_scope():
         event = CalendarEvent.query.filter(CalendarEvent.client_ref.like("bl-%")).one()
@@ -191,7 +196,7 @@ def test_revoked_and_expired(app, setup):
     assert "widerrufen" in r.get_data(as_text=True)
     anon = app.test_client()
     assert anon.get(f"/termin/buchen/{token}").status_code == 410
-    assert anon.post(f"/termin/buchen/{token}", data={"slot": _slot(day, "10:00")}).status_code == 410
+    assert anon.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": _slot(day, "10:00")}).status_code == 410
     _admin, token2, _ = _create(app, setup)
     with bypass_tenant_scope():
         link = BookingLink.query.filter(BookingLink.token_hash == bl.token_hash(token2)).one()
@@ -278,7 +283,7 @@ def test_legacy_link_redirects_and_still_books(app, setup):
     html = anon.get(f"/termin/{token}", follow_redirects=True).get_data(as_text=True)
     assert "Termin verbindlich buchen" in html
     # Formular, das noch unter der alten Adresse offen war
-    r = anon.post(f"/termin/{token}", data={"slot": _slot(day, "11:00"), "submission": _csrf(html)})
+    r = anon.post(f"/termin/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": _slot(day, "11:00"), "submission": _csrf(html)})
     assert r.status_code == 303 and r.headers["Location"].endswith(f"/termin/buchen/{token}")
     page = anon.get(r.headers["Location"]).get_data(as_text=True)
     assert "Ihr Termin ist gebucht" in page and "11:00 Uhr" in page and day.strftime("%d.%m.%Y") in page and "Telefon" in page
@@ -307,7 +312,7 @@ def test_https_post_with_csrf_and_retry_after_lost_response(app, setup):
         html = r.get_data(as_text=True)
         assert r.headers["Referrer-Policy"] == "same-origin" and '<meta name="referrer" content="same-origin">' in html
         csrf = re.search(r'name="csrf_token" value="([^"]+)"', html).group(1)
-        data = {"csrf_token": csrf, "slot": _slot(day, "10:00"), "submission": _csrf(html), "name": "Eva Probe", "phone": "0171 1112223"}
+        data = {"csrf_token": csrf, "concern": "kfz", "mode": "vor_ort", "slot": _slot(day, "10:00"), "submission": _csrf(html), "name": "Eva Probe", "phone": "0171 1112223"}
         referer = {"Referer": f"{https}/termin/buchen/{token}"}  # sendet der Browser bei same-origin
         assert anon.post(f"/termin/buchen/{token}", data=data, base_url=https).status_code == 400  # ohne Referer
         r = anon.post(f"/termin/buchen/{token}", data=data, base_url=https, headers=referer)
@@ -394,12 +399,12 @@ def test_employee_link_uses_office_hours_and_books_into_admin_calendar(app, setu
     # abgemeldet oeffnen und buchen - derselbe Ablauf wie beim Admin
     anon = app.test_client()
     page = anon.get(f"/termin/buchen/{token}").get_data(as_text=True)
-    slot = re.findall(r'name="slot" value="([^"]+)"', page)[0]
-    r = anon.post(f"/termin/buchen/{token}", data={"slot": slot, "submission": _csrf(page)})
+    slot = picker_slots(page)[0]
+    r = anon.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": slot, "submission": _csrf(page)})
     assert r.status_code == 303 and "Ihr Termin ist gebucht" in anon.get(r.headers["Location"]).get_data(as_text=True)
     day = slot[:10]
     events = admin.get(f"/kalender/api/termine?von={day}&bis={day}").get_json()["events"]
-    mine = [e for e in events if e["title"] == "Beratungsgespräch – Karl Geheimkunde"]
+    mine = [e for e in events if e["title"] == "Telefon: Kfz-Versicherung – Karl Geheimkunde"]
     assert len(mine) == 1 and mine[0]["start"].startswith(slot)
     with bypass_tenant_scope():
         event = CalendarEvent.query.filter(CalendarEvent.client_ref.like(f"blo-{link.id}-%")).one()
@@ -420,13 +425,22 @@ def _open_link(app, setup):
     return admin, url.rsplit("/termin/buchen/", 1)[1]
 
 
-def _slots(client, token):
-    return re.findall(r'name="slot" value="([^"]+)"', client.get(f"/termin/buchen/{token}").get_data(as_text=True))
+def picker_slots(html, minutes=30):
+    """Freie Startzeiten fuer eine Dauer (neue Buchungsseite: je Dauer 30/45/60 ein eigener Kalender)."""
+    chunks = html.split('data-picker data-minutes="')
+    for chunk in chunks[1:]:
+        if chunk.startswith(f'{minutes}"'):
+            return re.findall(r'name="slot" value="([^"]+)"', chunk)
+    return re.findall(r'name="slot" value="([^"]+)"', html) if len(chunks) == 1 else []
+
+
+def _slots(client, token, minutes=30):
+    return picker_slots(client.get(f"/termin/buchen/{token}").get_data(as_text=True), minutes)
 
 
 def _book_open(client, token, slot, name):
     page = client.get(f"/termin/buchen/{token}").get_data(as_text=True)
-    return client.post(f"/termin/buchen/{token}", data={"slot": slot, "submission": _csrf(page), "name": name, "phone": "0171 1234567"})
+    return client.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": slot, "submission": _csrf(page), "name": name, "phone": "0171 1234567"})
 
 
 def test_same_url_books_two_customers_and_booked_time_disappears(app, setup):
@@ -452,7 +466,7 @@ def test_same_url_books_two_customers_and_booked_time_disappears(app, setup):
     with bypass_tenant_scope():
         link = BookingLink.query.filter(BookingLink.token_hash == bl.token_hash(token)).one()
         events = CalendarEvent.query.filter(CalendarEvent.client_ref.like(f"blo-{link.id}-%")).order_by(CalendarEvent.starts_at).all()
-        assert [e.title for e in events] == ["Beratungsgespräch – Kundin Eins", "Beratungsgespräch – Kunde Zwei"]
+        assert [e.title for e in events] == ["Vor Ort: Kfz-Versicherung – Kundin Eins", "Vor Ort: Kfz-Versicherung – Kunde Zwei"]
         assert all(e.assignee_user_id == setup.admin_a_id for e in events)  # im richtigen Kalender
         assert [to_local(e.starts_at).strftime("%Y-%m-%dT%H:%M") for e in events] == [slots[0], other]
         assert link.booking_count == 2 and bl.status(link) == "active"
@@ -469,12 +483,12 @@ def test_double_submit_on_open_link_gives_one_event(app, setup):
     _admin, token = _open_link(app, setup)
     client = app.test_client()
     page = client.get(f"/termin/buchen/{token}").get_data(as_text=True)
-    slot, sub = re.findall(r'name="slot" value="([^"]+)"', page)[0], _csrf(page)
-    data = {"slot": slot, "submission": sub, "name": "Kundin Eins", "phone": "0171 1234567"}
+    slot, sub = picker_slots(page)[0], _csrf(page)
+    data = {"concern": "kfz", "mode": "vor_ort", "slot": slot, "submission": sub, "name": "Kundin Eins", "phone": "0171 1234567"}
     assert client.post(f"/termin/buchen/{token}", data=data).status_code == 303
     assert client.post(f"/termin/buchen/{token}", data=data).status_code == 303  # Antwort verloren, erneut gesendet
     with bypass_tenant_scope():
-        assert CalendarEvent.query.filter(CalendarEvent.title == "Beratungsgespräch – Kundin Eins").count() == 1
+        assert CalendarEvent.query.filter(CalendarEvent.title == "Vor Ort: Kfz-Versicherung – Kundin Eins").count() == 1
 
 
 def test_two_simultaneous_bookings_for_same_time_store_exactly_one(app, setup):
@@ -483,12 +497,12 @@ def test_two_simultaneous_bookings_for_same_time_store_exactly_one(app, setup):
     _admin, token = _open_link(app, setup)
     clients = [app.test_client(), app.test_client()]
     pages = [c.get(f"/termin/buchen/{token}").get_data(as_text=True) for c in clients]
-    slot = re.findall(r'name="slot" value="([^"]+)"', pages[0])[0]
+    slot = picker_slots(pages[0])[0]
     results, barrier = [None, None], threading.Barrier(2)
 
     def go(i):
         barrier.wait()
-        r = clients[i].post(f"/termin/buchen/{token}", data={"slot": slot, "submission": _csrf(pages[i]), "name": f"Kunde {i}", "phone": "0171 1234567"})
+        r = clients[i].post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": slot, "submission": _csrf(pages[i]), "name": f"Kunde {i}", "phone": "0171 1234567"})
         results[i] = (r.status_code, r.get_data(as_text=True))
 
     threads = [threading.Thread(target=go, args=(i,)) for i in range(2)]

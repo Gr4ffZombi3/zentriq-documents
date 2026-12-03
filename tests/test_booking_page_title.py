@@ -35,7 +35,7 @@ def test_save_change_and_already_sent_link_shows_new_title_and_still_books(app, 
     _laura_admin, token = _open_link(app, setup)  # bereits verschickter allgemeiner Link
     customer = app.test_client()
     slots = _slots(customer, token)
-    assert customer.post(f"/termin/buchen/{token}", data={"slot": slots[0], "submission": _csrf(customer.get(f"/termin/buchen/{token}").get_data(as_text=True)),
+    assert customer.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": slots[0], "submission": _csrf(customer.get(f"/termin/buchen/{token}").get_data(as_text=True)),
                                                          "name": "Kundin Vorher", "phone": "0171 1234567"}).status_code == 303
     default_h1, default_tab = _h1_and_tab(app.test_client().get(f"/termin/buchen/{token}").get_data(as_text=True))
     assert TITLE not in default_h1
@@ -61,11 +61,11 @@ def test_save_change_and_already_sent_link_shows_new_title_and_still_books(app, 
     assert _h1_and_tab(html) == ("Online-Termin bei Justin Heller", "Online-Termin bei Justin Heller")
     # weiterhin buchbar, alte Buchung bleibt
     slot = _slots(fresh, token)[-1]
-    r = fresh.post(f"/termin/buchen/{token}", data={"slot": slot, "submission": _csrf(html), "name": "Kunde Nachher", "phone": "0171 7654321"})
+    r = fresh.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": slot, "submission": _csrf(html), "name": "Kunde Nachher", "phone": "0171 7654321"})
     assert r.status_code == 303 and "Ihr Termin ist gebucht" in fresh.get(r.headers["Location"]).get_data(as_text=True)
     with bypass_tenant_scope():
         titles = {e.title for e in CalendarEvent.query.all()}
-    assert {"Beratungsgespräch – Kundin Vorher", "Beratungsgespräch – Kunde Nachher"} <= titles
+    assert {"Vor Ort: Kfz-Versicherung – Kundin Vorher", "Vor Ort: Kfz-Versicherung – Kunde Nachher"} <= titles
 
     # leer = Standardtitel
     assert _save(admin, setup, "   ").status_code == 302

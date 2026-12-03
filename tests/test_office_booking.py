@@ -4,7 +4,6 @@
 Buero A: Admin A, Laura (Mitarbeiterin), Dennis. Verfuegbarkeit aus dem Kalender (Buerozeiten der
 Terminplanung): Mo/Di/Do/Fr 09:00-12:00, Mittwoch ohne Buerozeiten; Kalender von Laura; Dauer 45 Minuten."""
 
-import re
 from datetime import datetime, time, timedelta
 
 import pytest
@@ -15,7 +14,7 @@ from app.models.office_settings import OfficeSettings
 from app.services import office_booking as ob
 from app.services.timetracking.clock import local_to_utc_naive, local_today
 from app.tenancy import bypass_tenant_scope
-from tests.test_booking_links import _create, _csrf
+from tests.test_booking_links import _create, _csrf, picker_slots
 from tests.test_customer_notes import office  # noqa: F401
 from tests.test_permissions_security import login, world  # noqa: F401
 
@@ -52,7 +51,7 @@ def _next(weekday):  # ISO 1..7, mindestens morgen
 
 def _book(client, value, name="Kunde Eins", submission=None, page=None):
     page = page or client.get("/termin/heller").get_data(as_text=True)
-    return client.post("/termin/heller", data={"slot": value, "name": name, "phone": "0171 1234567",
+    return client.post("/termin/heller", data={"concern": "kfz", "mode": "vor_ort", "slot": value, "name": name, "phone": "0171 1234567",
                                                 "submission": submission or _csrf(page)})
 
 
@@ -100,9 +99,9 @@ def test_public_page_only_free_times_whole_duration_and_wednesday_empty(app, set
         _db.session.commit()
     client = app.test_client()  # ohne Anmeldung
     html = client.get("/termin/heller").get_data(as_text=True)
-    assert "Agentur Heller" in html and "Beratungstermin" in html and "45 Minuten" in html
+    assert "Agentur Heller" in html and "Beratungstermin" in html and "45 Min." in html
     assert "Geheimtermin" not in html and "Schule" not in html and "laura" not in html.lower()
-    slots = set(re.findall(r'name="slot" value="([^"]+)"', html))
+    slots = set(picker_slots(html, 45))
     th = thursday.isoformat()
     assert f"{th}T09:00" in slots and f"{th}T11:00" in slots
     assert f"{th}T09:30" not in slots and f"{th}T10:00" not in slots  # ueberschneidet 10:00-10:30
@@ -110,7 +109,7 @@ def test_public_page_only_free_times_whole_duration_and_wednesday_empty(app, set
     assert not any(s.startswith(_next(5).isoformat()) for s in slots)  # Abwesenheit den ganzen Freitag
     assert not any(s.startswith(wednesday.isoformat()) for s in slots)  # Mittwoch ohne Buerozeiten
     wed_label = f"Mittwoch, {wednesday.strftime('%d.%m.%Y')}"
-    assert wed_label in html and "Keine buchbaren Zeiten" in html
+    assert f"{wed_label} – nicht verfügbar" in html
     today = local_today().isoformat()
     now_local = datetime.now().strftime("%H:%M")
     assert not any(s.startswith(today) and s[11:] <= now_local for s in slots)  # nur Zukunft
@@ -168,11 +167,11 @@ def test_internal_calendar_and_proposal_links_respect_each_other(app, setup):
         _db.session.commit()
     c = app.test_client()
     page = c.get(f"/termin/buchen/{token}").get_data(as_text=True)
-    r = c.post(f"/termin/buchen/{token}", data={"slot": f"{friday.isoformat()}T10:00", "name": "Vorschlag Kunde", "phone": "0171 2223334",
+    r = c.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": f"{friday.isoformat()}T10:00", "name": "Vorschlag Kunde", "phone": "0171 2223334",
                                                 "submission": _csrf(page)})
     assert r.status_code == 303
     # ... danach bietet der allgemeine Link 10:00 (und 09:30, ueberschneidend) nicht mehr an
-    html = app.test_client().get("/termin/heller").get_data(as_text=True)
+    html = picker_slots(app.test_client().get("/termin/heller").get_data(as_text=True), 45)
     assert f"{friday.isoformat()}T10:00" not in html and f"{friday.isoformat()}T09:30" not in html
     assert f"{friday.isoformat()}T09:00" in html  # 09:00-09:45 endet vor 10:00 (kein Puffer)
     # ... und ein Vorschlagslink kann die vom allgemeinen Link gebuchte Zeit nicht mehr vergeben
@@ -196,7 +195,7 @@ def test_unknown_address_and_old_token_links_still_work(app, setup):
 
 
 def _offered(client, day, hhmm):
-    return f'value="{day.isoformat()}T{hhmm}"' in client.get("/termin/heller").get_data(as_text=True)
+    return f"{day.isoformat()}T{hhmm}" in picker_slots(client.get("/termin/heller").get_data(as_text=True), 45)
 
 
 def test_internal_event_disappears_at_once_and_returns_after_cancel_move_delete(app, setup):

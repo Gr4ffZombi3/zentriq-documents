@@ -30,7 +30,7 @@ def test_admin_changes_address_old_link_redirects_new_link_books_appointments_ke
     admin = _enable(app, setup)
     customer = app.test_client()
     slot, sub = _slot(customer, "heller")
-    assert customer.post("/termin/heller", data={"slot": slot, "name": "Kunde Alt", "phone": "0171 1234567", "submission": sub}).status_code == 303
+    assert customer.post("/termin/heller", data={"concern": "kfz", "mode": "vor_ort", "slot": slot, "name": "Kunde Alt", "phone": "0171 1234567", "submission": sub}).status_code == 303
 
     html = admin.get("/kalender/buchungslinks").get_data(as_text=True)
     assert "Adresse ändern" in html and "data-bl-office-off-btn" in html and 'value="heller"' in html
@@ -45,7 +45,7 @@ def test_admin_changes_address_old_link_redirects_new_link_books_appointments_ke
     old = fresh.get("/termin/heller")  # bereits verschickter Link leitet weiter
     assert old.status_code == 302 and old.headers["Location"].endswith("/termin/termin-heller")
     slot2, sub2 = _slot(fresh, "termin-heller")
-    assert fresh.post("/termin/termin-heller", data={"slot": slot2, "name": "Kunde Neu", "phone": "0171 7654321", "submission": sub2}).status_code == 303
+    assert fresh.post("/termin/termin-heller", data={"concern": "kfz", "mode": "vor_ort", "slot": slot2, "name": "Kunde Neu", "phone": "0171 7654321", "submission": sub2}).status_code == 303
     with bypass_tenant_scope():
         assert CalendarEvent.query.count() == 2  # alter und neuer Termin bleiben
 

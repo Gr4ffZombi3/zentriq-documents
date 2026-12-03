@@ -150,6 +150,8 @@ def serialize(event: CalendarEvent, user: User | None = None) -> dict:
         "location_label": LOCATION_KINDS.get(event.location_kind or ""),
         "location": event.location,
         "note": event.note,
+        "concern_label": _concern_label(event.booking_concern),
+        "topics": event.booking_topics,
         "status": event.status,
         "version": event.version,
         "created_by": member_name(event.created_by),
@@ -157,6 +159,12 @@ def serialize(event: CalendarEvent, user: User | None = None) -> dict:
         "updated_at": to_local(event.updated_at).strftime("%d.%m.%Y %H:%M") if event.updated_at else None,
         "can_delete": bool(user is not None and can_delete(user, event)),
     }
+
+
+def _concern_label(key):
+    from app.services.booking_concerns import concern_label
+
+    return concern_label(key)
 
 
 def _pending_payload(event: CalendarEvent) -> dict | None:
@@ -267,8 +275,9 @@ def can_delete(user: User, event: CalendarEvent) -> bool:
     return bool(user.is_office_admin or event.created_by_user_id == user.id)
 
 
-def create_event(user: User, data: dict, client_ref: str | None = None) -> tuple[CalendarEvent, bool, list[CalendarEvent]]:
-    """Gibt (Termin, neu_angelegt, Ueberschneidungen) zurueck."""
+def create_event(user: User, data: dict, client_ref: str | None = None,
+                 extra: dict | None = None) -> tuple[CalendarEvent, bool, list[CalendarEvent]]:
+    """Gibt (Termin, neu_angelegt, Ueberschneidungen) zurueck. extra: Anliegen/Themen der oeffentlichen Buchung."""
     client_ref = (client_ref or "").strip()[:64] or None
     if client_ref:
         existing = CalendarEvent.query.filter_by(created_by_user_id=user.id, client_ref=client_ref).first()
@@ -286,6 +295,8 @@ def create_event(user: User, data: dict, client_ref: str | None = None) -> tuple
         location_kind=values.location_kind,
         location=values.location,
         note=values.note,
+        booking_concern=(extra or {}).get("booking_concern"),
+        booking_topics=(extra or {}).get("booking_topics"),
         client_ref=client_ref,
         created_by_user_id=user.id,
         created_at=now,

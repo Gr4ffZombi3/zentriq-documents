@@ -36,15 +36,16 @@ def test_first_steps_only_for_what_is_missing(app, office):
 def test_booking_page_day_picker_keeps_radio_fallback_and_office_branding(app, setup):
     _enable(app, setup)
     html = app.test_client().get("/termin/heller").get_data(as_text=True)
-    days = re.findall(r'data-day="(\d+)"', html)
-    panels = re.findall(r'data-panel="(\d+)"', html)
-    assert days and days == panels  # je Tag ein Kalenderfeld und eine Uhrzeitgruppe
-    assert re.search(r'class="cal-day is-empty"[^>]*disabled', html)  # Tage ohne Zeiten sichtbar, nicht waehlbar
-    assert 'name="slot"' in html and "Keine buchbaren Zeiten" in html  # ohne JS weiter buchbar
+    picker = html.split('data-picker data-minutes="30"')[1].split('data-picker data-minutes="45"')[0]
+    days = re.findall(r'data-day="([0-9-]+)"', picker)
+    panels = re.findall(r'data-panel="([0-9-]+)"', picker)
+    assert days and set(panels) <= set(days) and panels  # Uhrzeitgruppen nur fuer Tage mit freien Zeiten
+    assert re.search(r'class="cal-day"[^>]*nicht verfügbar"\s*disabled', picker)  # Tage ohne Zeiten sichtbar, nicht waehlbar
+    assert 'name="slot"' in picker  # ohne JS weiter buchbar (alle Tage untereinander)
     assert "<h1>Agentur Heller</h1>" in html and "data-booking-mono>AH<" not in html
     assert 'data-booking-mono>H<' in html  # "Agentur" ist Gattungswort
     assert "InterVariable-latin.woff2" in html
-    assert "Tag wählen" in html and "Uhrzeit wählen" in html and "Ihre Kontaktdaten" in html
+    assert "Worum geht es bei Ihrem Termin?" in html and "Tag und Uhrzeit wählen" in html and "Ihre Kontaktdaten" in html
 
 
 def test_free_times_need_one_calendar_query_not_one_per_slot(app, setup):

@@ -9,12 +9,24 @@
     <p class="ok"><span class="ok-icon" aria-hidden="true">✓</span>Ihr Termin ist gebucht.</p>
     {% endif %}
     <dl class="facts">
+      {% if when.concern %}<dt>Anliegen</dt><dd data-confirmed-concern>{{ when.concern }}</dd>{% endif %}
+      {% if when.topics %}<dt>Themen</dt><dd>{{ when.topics }}</dd>{% endif %}
+      {% if when.mode %}<dt>Terminart</dt><dd data-confirmed-mode>{{ when.mode }}</dd>{% endif %}
       <dt>Datum</dt><dd>{{ when.day }}</dd>
-      <dt>Uhrzeit</dt><dd>{{ when.time }} Uhr</dd>
-      <dt>Terminart</dt><dd>{{ view.title }} · {{ view.minutes }} Minuten</dd>
-      {% if view.kind %}<dt>Ort / Art</dt><dd>{{ view.kind }}</dd>{% endif %}
+      {% if when.end %}
+        <dt>Beginn</dt><dd>{{ when.time }} Uhr</dd>
+        <dt>Ende</dt><dd>{{ when.end }} Uhr</dd>
+        <dt>Dauer</dt><dd>{{ when.minutes }} Minuten</dd>
+      {% else %}
+        <dt>Uhrzeit</dt><dd>{{ when.time }} Uhr</dd>
+        <dt>Terminart</dt><dd>{{ view.title }} · {{ view.minutes }} Minuten</dd>
+        {% if view.kind %}<dt>Ort / Art</dt><dd>{{ view.kind }}</dd>{% endif %}
+      {% endif %}
+      {% if when.mode_key == 'vor_ort' %}<dt>Anschrift</dt><dd data-confirmed-address>{{ view.address or 'wird vom Büro mitgeteilt' }}</dd>{% endif %}
+      {% if when.mode_key == 'telefon' and when.phone %}<dt>Rückrufnummer</dt><dd data-confirmed-phone>{{ when.phone }}</dd>{% endif %}
       {% if view.office %}<dt>Bei</dt><dd>{{ view.office }}</dd>{% endif %}
     </dl>
+    {% if when.mode_key == 'telefon' %}<p class="hint">Wir rufen Sie zur vereinbarten Zeit an.</p>{% endif %}
     {% if when.email %}<p class="hint" data-booking-mail>Eine Bestätigung senden wir per E-Mail an <strong>{{ when.email }}</strong>.</p>{% endif %}
     <p class="hint">Sie können diese Seite schließen. Für Änderungen wenden Sie sich bitte an das Büro{% if view.phone %} unter <a href="tel:{{ view.phone | replace(' ', '') }}">{{ view.phone }}</a>{% endif %}.</p>
     {% if again_url %}<a class="again" href="{{ again_url }}" data-booking-again>Weiteren Termin buchen</a>{% endif %}

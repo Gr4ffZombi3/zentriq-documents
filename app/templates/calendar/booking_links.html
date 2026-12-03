@@ -126,7 +126,7 @@
           {% endif %}
         </div>
         {% if not current_user.is_office_admin %}
-        <p class="panel-note" data-bl-office-hours>Verfügbarkeit aus dem Kalender: Angeboten werden die Bürozeiten der jeweils nächsten {{ settings.horizon_days if settings else 14 }} Tage ({{ settings.default_minutes if settings else 30 }} Minuten je Termin) – abzüglich vorhandener Termine, Abwesenheiten und Sperrzeiten. Der Link bleibt dauerhaft gültig: mehrere Kunden können darüber nacheinander selbst buchen, gebuchte Zeiten verschwinden automatisch.</p>
+        <p class="panel-note" data-bl-office-hours>Verfügbarkeit aus dem Kalender: Angeboten werden die Bürozeiten der jeweils nächsten {{ settings.horizon_days if settings else 14 }} Tage (Kunden wählen Anliegen und Dauer selbst: Kfz-Versicherung 30 Minuten, weitere Themen 30, 45 oder 60 Minuten) – abzüglich vorhandener Termine, Abwesenheiten und Sperrzeiten. Der Link bleibt dauerhaft gültig: mehrere Kunden können darüber nacheinander selbst buchen, gebuchte Zeiten verschwinden automatisch.</p>
         {% else %}
         <fieldset class="form-stack">
           <legend class="field-label">Freigegebene Zeiten</legend>

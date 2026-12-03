@@ -117,6 +117,7 @@
         <div class="huk-field">
           <label class="field-label" for="ob-minutes">Dauer (Minuten)</label>
           <input class="field-surface" id="ob-minutes" name="minutes" type="number" inputmode="numeric" min="10" max="240" value="{{ obf.get('minutes') if ob_form else (ob_page.minutes if ob_page else (record.default_minutes if record else 30)) }}">
+          <p class="form-hint" data-ob-minutes-hint>Auf der Buchungsseite wählen Kunden die Dauer selbst: Kfz-Versicherung 30 Minuten, weitere Versicherungen oder mehrere Themen 30, 45 oder 60 Minuten. Diese Angabe ist nur noch die Vorgabe für interne Vorschläge.</p>
         </div>
         <div class="huk-field">
           <label class="field-label" for="ob-assignee">Termine landen im Kalender von</label>

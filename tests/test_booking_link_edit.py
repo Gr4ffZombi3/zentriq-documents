@@ -18,7 +18,7 @@ def _link(token):
 
 def _book(client, token, slot, name):
     page = client.get(f"/termin/buchen/{token}").get_data(as_text=True)
-    return client.post(f"/termin/buchen/{token}", data={"slot": slot, "submission": _csrf(page), "name": name, "phone": "0171 1234567"})
+    return client.post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": slot, "submission": _csrf(page), "name": name, "phone": "0171 1234567"})
 
 
 def test_rename_keeps_url_and_bookings_and_shows_new_name(app, setup):
@@ -37,8 +37,8 @@ def test_rename_keeps_url_and_bookings_and_shows_new_name(app, setup):
     assert "Kfz-Beratung online" in page and "Beratungsgespräch" not in page
     assert _book(app.test_client(), token, slots[-1], "Kunde Zwei").status_code == 303
     with bypass_tenant_scope():
-        assert CalendarEvent.query.filter(CalendarEvent.title == "Beratungsgespräch – Kundin Eins").count() == 1
-        assert CalendarEvent.query.filter(CalendarEvent.title == "Kfz-Beratung online – Kunde Zwei").count() == 1
+        assert CalendarEvent.query.filter(CalendarEvent.title == "Vor Ort: Kfz-Versicherung – Kundin Eins").count() == 1
+        assert CalendarEvent.query.filter(CalendarEvent.title == "Vor Ort: Kfz-Versicherung – Kunde Zwei").count() == 1
     # spaeter erneut aendern; leer abgelehnt
     laura.post(f"/kalender/buchungslinks/{link.id}/name", data={"title": "Rentenberatung"})
     assert _link(token).title == "Rentenberatung"
@@ -60,10 +60,10 @@ def test_delete_hides_link_invalidates_url_keeps_appointments(app, setup):
     assert f'data-bl-row="{link.id}"' not in html
     r = app.test_client().get(f"/termin/buchen/{token}")
     assert r.status_code == 404 and "nicht gültig" in r.get_data(as_text=True)
-    page_post = app.test_client().post(f"/termin/buchen/{token}", data={"slot": "x", "submission": "abcdefghij", "name": "X Y", "phone": "0171 1234567"})
+    page_post = app.test_client().post(f"/termin/buchen/{token}", data={"concern": "kfz", "mode": "vor_ort", "slot": "x", "submission": "abcdefghij", "name": "X Y", "phone": "0171 1234567"})
     assert page_post.status_code == 404
     with bypass_tenant_scope():
-        assert CalendarEvent.query.filter(CalendarEvent.title == "Beratungsgespräch – Kundin Eins", CalendarEvent.status == "scheduled").count() == 1
+        assert CalendarEvent.query.filter(CalendarEvent.title == "Vor Ort: Kfz-Versicherung – Kundin Eins", CalendarEvent.status == "scheduled").count() == 1
         assert BookingLink.query.filter(BookingLink.id == link.id).one().deleted_at is not None
     # geloeschter Link: weder umbenennen noch erneut loeschen
     assert laura.post(f"/kalender/buchungslinks/{link.id}/name", data={"title": "Neu"}).status_code == 404

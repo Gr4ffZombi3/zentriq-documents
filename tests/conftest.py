@@ -20,6 +20,27 @@ def app(tmp_path):
 
 
 @pytest.fixture()
+def app_file_db(tmp_path):
+    """Wie app, aber mit SQLite-DATEI und eigener Verbindung je Thread. Die normale app-Fixture setzt die
+    Datei-URL erst nach create_app - die Engine ist dann schon ":memory:" mit EINER geteilten Verbindung
+    (StaticPool). Fuer Tests mit gleichzeitigen Anfragen (Threads) fuehrt das zu Zufallsfehlern
+    (IndexError im Ergebnis, leere Abfragen). Module mit solchen Tests ueberschreiben app damit."""
+
+    class FileDbConfig(TestingConfig):
+        SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'threads.db'}"
+        SQLALCHEMY_ENGINE_OPTIONS = {"connect_args": {"timeout": 30}}
+
+    application = create_app(FileDbConfig)
+    application.config["UPLOAD_FOLDER"] = str(tmp_path / "uploads")
+    application.config["TRANSCRIPTION_TMP_DIR"] = str(tmp_path / "memo-tmp")
+    with application.app_context():
+        _db.create_all()
+        yield application
+        _db.session.remove()
+        _db.drop_all()
+
+
+@pytest.fixture()
 def client(app):
     return app.test_client()
 

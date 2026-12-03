@@ -22,7 +22,7 @@ def _book(client, slug, slot_index=0, name="Kunde Eins", follow=False):
     html = page.get_data(as_text=True)
     slot = _slots(html, _next(1))[slot_index]
     target = page.request.path  # nach evtl. Weiterleitung die aktuelle Adresse
-    r = client.post(target, data={"slot": slot, "name": name, "phone": "0171 1234567", "email": "kunde@example.test",
+    r = client.post(target, data={"concern": "kfz", "mode": "vor_ort", "slot": slot, "name": name, "phone": "0171 1234567", "email": "kunde@example.test",
                                   "submission": _csrf(html)})
     return r, slot
 

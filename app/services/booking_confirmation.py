@@ -129,14 +129,22 @@ def compose(row: BookingConfirmation, event: CalendarEvent, office: dict) -> tup
         lines.append(f"Bei:      {person}")
     lines += [f"Datum:    {day}", f"Uhrzeit:  {start.strftime('%H:%M')} – {end.strftime('%H:%M')} Uhr",
               f"Dauer:    {minutes} Minuten"]
+    topics = " ".join((getattr(event, "booking_topics", None) or "").split())
+    if topics:
+        lines.append(f"Themen:   {topics}")
     kind = event.location_kind or ""
     if kind == "telefon":
         if row.phone:
-            lines.append(f"Art:      Telefontermin – wir rufen Sie unter {row.phone} an.")
+            lines.append(f"Art:      Telefontermin – wir rufen Sie zur vereinbarten Zeit unter {row.phone} an.")
         else:
             lines.append("Art:      Telefontermin – bitte antworten Sie auf diese E-Mail mit Ihrer Telefonnummer.")
     elif kind == "video":
         lines.append("Art:      Videotermin – den Zugang erhalten Sie vom Büro.")
+    elif kind == "vor_ort":
+        lines.append("Art:      Termin vor Ort")
+        place = " ".join((event.location or office["address"] or "").split())
+        if place:
+            lines.append(f"Ort:      {place}")
     elif event.location:
         lines.append(f"Ort:      {' '.join(event.location.split())}")
     elif office["address"]:

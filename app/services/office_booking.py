@@ -260,19 +260,20 @@ def usable(page: OfficeBookingPage) -> bool:
 # --- Freie Zeiten (Aufruf im Mandanten-Kontext des Bueros) --------------------------------------
 
 
-def days(page: OfficeBookingPage, now: datetime | None = None) -> list[tuple[date, list[datetime]]]:
-    """Alle Tage des Buchungszeitraums (auch ohne Verfuegbarkeit - dann leer) mit freien Startzeiten (UTC, naiv)."""
+def days(page: OfficeBookingPage, now: datetime | None = None, minutes: int | None = None) -> list[tuple[date, list[datetime]]]:
+    """Alle Tage des Buchungszeitraums (auch ohne Verfuegbarkeit - dann leer) mit freien Startzeiten (UTC, naiv),
+    an denen ein Termin der Dauer `minutes` (Standard: Dauer aus den Einstellungen) vollstaendig frei ist."""
     from app.services.availability import bookable_days
 
     assignee = db.session.get(User, page.assignee_user_id) if page.assignee_user_id else None
     if assignee is None:
         return []
-    return bookable_days(assignee, page.minutes, min(int(page.horizon_days or 21), MAX_HORIZON), now=now)
+    return bookable_days(assignee, int(minutes or page.minutes), min(int(page.horizon_days or 21), MAX_HORIZON), now=now)
 
 
-def is_free(page: OfficeBookingPage, start: datetime, now: datetime | None = None) -> bool:
+def is_free(page: OfficeBookingPage, start: datetime, now: datetime | None = None, minutes: int | None = None) -> bool:
     day = to_local(start).date()
-    return any(start in times for d, times in days(page, now) if d == day)
+    return any(start in times for d, times in days(page, now, minutes) if d == day)
 
 
 TITLE_MAX = 120
@@ -324,14 +325,18 @@ class Booked:
     event_id: int | None = None
 
 
-def book(page_id: int, tenant_id: int, start_value: str, contact: dict, submission: str | None) -> Booked:
-    """Bucht genau einen Termin. BookingError(code): taken (inzwischen belegt/nicht frei), gone (Link aus),
-    busy (Kalender wird gerade geaendert), invalid."""
+def book(page_id: int, tenant_id: int, start_value: str, req, submission: str | None) -> Booked:
+    """Bucht genau einen Termin fuer die gepruefte Anfrage (booking_concerns.BookingRequest: Anliegen, Dauer,
+    Terminart, Kontakt). Unter der Kalendersperre wird die GESAMTE Zeitspanne erneut geprueft.
+    BookingError(code): taken (inzwischen belegt/nicht frei), gone (Link aus), busy, invalid."""
+    from app.services import booking_concerns as bc
     from app.services import calendar as cal
 
     ref = re.sub(r"[^A-Za-z0-9_-]", "", submission or "")[:40]
     if len(ref) < 8:
         raise BookingError("Die Seite ist veraltet. Bitte neu laden und erneut buchen.", "invalid")
+    if req.minutes not in bc.allowed_minutes(req.concern):
+        raise BookingError("Diese Termindauer ist für das gewählte Anliegen nicht möglich.", "invalid")
     try:
         local = datetime.strptime((start_value or "").strip()[:16], "%Y-%m-%dT%H:%M")
     except ValueError:
@@ -355,16 +360,18 @@ def book(page_id: int, tenant_id: int, start_value: str, contact: dict, submissi
             if existing is not None:
                 return Booked(existing.starts_at, False, existing.id)  # Doppelklick / erneut gesendet: gleiche Bestaetigung
             start = local_to_utc_naive(local.date(), local.time())
-            if page is None or not usable(page) or not is_free(page, start):
+            if page is None or not usable(page) or not is_free(page, start, minutes=req.minutes):
                 raise BookingError("Diese Uhrzeit ist leider nicht mehr frei. Bitte wählen Sie eine der aktuell freien Zeiten.", "taken")
-            note = "Gebucht über den allgemeinen Buchungslink (ohne Anmeldung).\nKontakt: " + ", ".join(
-                v for v in (contact.get("name"), contact.get("phone"), contact.get("email")) if v)
+            s = OfficeSettings.query.first()
+            fields = bc.event_fields(req, who=req.contact.get("name", ""), address=(s.address or "") if s else "",
+                                     source="den allgemeinen Buchungslink")
             event, created, _conflicts = cal.create_event(
                 assignee,
-                {"title": f"{page.title} – {contact.get('name', '')}"[:200], "start": local.strftime("%Y-%m-%dT%H:%M"),
-                 "end": cal.local_iso(start + timedelta(minutes=page.minutes)), "assignee_id": assignee_id,
-                 "customer_id": None, "location_kind": "", "note": note},
-                client_ref=client_ref,
+                {"title": fields["title"], "start": local.strftime("%Y-%m-%dT%H:%M"),
+                 "end": cal.local_iso(start + timedelta(minutes=req.minutes)), "assignee_id": assignee_id,
+                 "customer_id": None, "location_kind": fields["location_kind"], "location": fields["location"],
+                 "note": fields["note"]},
+                client_ref=client_ref, extra=fields["extra"],
             )
             current_app.logger.info("office_booking.booked page=%s event=%s created=%s", page.id, event.id, created)
             return Booked(event.starts_at, created, event.id)

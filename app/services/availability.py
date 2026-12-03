@@ -144,11 +144,18 @@ def calendar_windows(assignee: User | None, s: OfficeSettings | None = None) -> 
 
 def bookable_days(assignee: User, minutes: int, horizon_days: int, *, now: datetime | None = None,
                   s: OfficeSettings | None = None) -> list[tuple[date, list[datetime]]]:
+    return bookable_days_multi(assignee, (minutes,), horizon_days, now=now, s=s)[int(minutes)]
+
+
+def bookable_days_multi(assignee: User, durations, horizon_days: int, *, now: datetime | None = None,
+                        s: OfficeSettings | None = None) -> dict[int, list[tuple[date, list[datetime]]]]:
     """Alle Tage des Buchungszeitraums (heute + horizon_days) mit freien Startzeiten (UTC, naiv), live aus
     dem Kalender berechnet: Kalenderverfuegbarkeit (calendar_windows), der GANZE Termin passt hinein,
     Mindestvorlauf, keine Ueberschneidung mit geplanten Terminen inkl. Puffer (Abwesenheiten/Sperrzeiten
-    sind Termine). Abgesagte/verschobene Termine geben ihre Zeit damit sofort wieder frei.
-    Gemeinsam genutzt vom Buero-Link (office_booking) und allgemeinen Buchungslinks (booking_links)."""
+    sind Termine; Urlaub/Krankheit aus der Zeiterfassung und Feiertage sperren ganze Tage, closed_days).
+    Abgesagte/verschobene Termine geben ihre Zeit damit sofort wieder frei.
+    Gemeinsam genutzt vom Buero-Link (office_booking) und allgemeinen Buchungslinks (booking_links).
+    Mehrere Dauern (30/45/60) in einem Durchgang: Termine werden nur EINMAL geladen."""
     s = s if s is not None else settings()
     now = now or utcnow_naive()
     windows = calendar_windows(assignee, s)
@@ -166,19 +173,38 @@ def bookable_days(assignee: User, minutes: int, horizon_days: int, *, now: datet
     def is_taken(start: datetime, end: datetime) -> bool:
         return any(b_start < end + pad and b_end > start - pad for b_start, b_end in taken)
 
-    out = []
-    for offset in range(span + 1):
-        day = today + timedelta(days=offset)
-        times: list[datetime] = []
-        window = windows.get(day.isoweekday())
-        if window:
-            cursor, limit = datetime.combine(day, window[0]), datetime.combine(day, window[1])
-            while cursor + timedelta(minutes=minutes) <= limit:
-                start = local_to_utc_naive(day, cursor.time())
-                if start >= earliest and not is_taken(start, start + timedelta(minutes=minutes)):
-                    times.append(start)
-                cursor += timedelta(minutes=STEP_MINUTES)
-        out.append((day, times))
+    closed = closed_days(assignee, today, today + timedelta(days=span))
+
+    result: dict[int, list[tuple[date, list[datetime]]]] = {}
+    for minutes in {int(m) for m in durations}:
+        out = []
+        for offset in range(span + 1):
+            day = today + timedelta(days=offset)
+            times: list[datetime] = []
+            window = windows.get(day.isoweekday())
+            if window and day not in closed:
+                cursor, limit = datetime.combine(day, window[0]), datetime.combine(day, window[1])
+                while cursor + timedelta(minutes=minutes) <= limit:
+                    start = local_to_utc_naive(day, cursor.time())
+                    if start >= earliest and not is_taken(start, start + timedelta(minutes=minutes)):
+                        times.append(start)
+                    cursor += timedelta(minutes=STEP_MINUTES)
+            out.append((day, times))
+        result[minutes] = out
+    return result
+
+
+def closed_days(assignee: User, first: date, last: date) -> set[date]:
+    """Tage ohne Online-Buchung: gesetzliche Feiertage (Bundesland aus den Buero-Einstellungen) und
+    Urlaub/Krankheit des Mitarbeiters aus der Zeiterfassung (ganze Tage)."""
+    from app.services.timetracking import absences
+
+    out = set(absences.holidays(first, last))
+    for absence in absences.active_between([assignee.id], first, last):
+        day = max(first, absence.start_date)
+        while day <= min(last, absence.end_date):
+            out.add(day)
+            day += timedelta(days=1)
     return out
 
 

@@ -18,6 +18,23 @@ from datetime import date
 RELEASE_NOTES = (
     {
         "date": date(2026, 12, 3),
+        "title": "Neue Online-Terminbuchung für Ihre Kunden",
+        "text": "Die Buchungsseite ist heller und übersichtlicher und nutzt am Computer die ganze Breite. Kunden wählen "
+        "zuerst ihr Anliegen – Kfz-Versicherung (30 Minuten) oder weitere Versicherungen bzw. mehrere Themen (30, 45 "
+        "oder 60 Minuten, mit Angabe der Themen) – und dann Telefontermin oder Termin vor Ort. Angeboten werden nur "
+        "Zeiten, an denen die gesamte Dauer frei ist; Urlaub, Krankheit und Feiertage sind gesperrt. Im Kalender "
+        "sehen Sie sofort Anliegen, Themen und ob Sie anrufen oder der Kunde ins Büro kommt.",
+        "audience": "admin",
+    },
+    {
+        "date": date(2026, 12, 3),
+        "title": "Online gebuchte Termine: Anliegen auf einen Blick",
+        "text": "Termine, die Kunden online buchen, zeigen im Kalender das Anliegen, die gewünschten Themen und ob es ein "
+        "Telefontermin (mit Rückrufnummer) oder ein Termin vor Ort ist.",
+        "audience": "mitarbeiter",
+    },
+    {
+        "date": date(2026, 12, 3),
         "title": "Alte Adresse des Buchungslinks funktioniert wieder",
         "text": "Wenn Sie die Adresse Ihres allgemeinen Buchungslinks ändern, leiten bereits verschickte Links – etwa in "
         "Ihrer E-Mail-Signatur – automatisch auf die neue Adresse weiter. Unter Buchungslinks → „Frühere Adressen“ sehen "

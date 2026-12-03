@@ -37,6 +37,9 @@ class CalendarEvent(TenantScopedMixin, db.Model):
     location_kind = db.Column(db.String(20), nullable=True)
     location = db.Column(db.String(255), nullable=True)
     note = db.Column(db.Text, nullable=True)
+    # Oeffentliche Terminbuchung: Anliegen ("kfz" | "mehr", booking_concerns.CONCERNS) und Themen des Kunden.
+    booking_concern = db.Column(db.String(20), nullable=True)
+    booking_topics = db.Column(db.String(500), nullable=True)
     # "scheduled" | "cancelled"
     status = db.Column(db.String(20), nullable=False, default="scheduled", server_default="scheduled")
     version = db.Column(db.Integer, nullable=False, default=1, server_default="1")

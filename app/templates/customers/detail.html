@@ -33,12 +33,9 @@
         <p class="cust-sub">
           {% if customer.customer_number %}<span class="tabular">Kd.-Nr. {{ customer.customer_number }}</span>{% endif %}
           {% if customer.date_of_birth %}<span>geb. <span class="tabular">{{ customer.date_of_birth.strftime('%d.%m.%Y') }}</span></span>{% endif %}
-          {% if customer.date_of_birth and customer.postal_code %}
-            {{ badge('Stabile Zuordnung', variant='success') }}
-          {% elif customer.date_of_birth or customer.postal_code %}
-            {{ badge('Teilweise abgesichert', variant='warning') }}
-          {% else %}
-            {{ badge('Nur Namensabgleich', variant='muted') }}
+          {#- Hinweis nur, wenn fuer die sichere Zuordnung aus Listen/Memos Angaben fehlen. -#}
+          {% if not (customer.date_of_birth and customer.postal_code) %}
+            <span title="Geburtsdatum und PLZ helfen, Vorgänge aus Listen und Memos sicher diesem Kunden zuzuordnen.">{{ badge('Geburtsdatum oder PLZ fehlt' if (customer.date_of_birth or customer.postal_code) else 'Geburtsdatum und PLZ fehlen', variant='muted') }}</span>
           {% endif %}
           {% if possible_duplicates %}{{ badge('Mögliche Dublette', variant='warning') }}{% endif %}
         </p>
@@ -62,18 +59,22 @@
     </div>
   </header>
 
-  <section class="cust-kpis" aria-label="Kundenzusammenfassung">
-    {% for label, value, hint in (('Dokumente', summary.documents, 'Verknüpfte Uploads'), ('Vorgänge', summary.cases, 'Erkannte Listenzeilen'), ('Offen', summary.open_cases, 'Vorgänge mit Folgebedarf'), ('Angebote', summary.offers, 'Offene Angebotsfälle'), ('Abschlüsse', summary.closures, 'Mit dokumentiertem Beginn'), ('Stornos', summary.stornos, 'Erkannte Abgänge')) %}
-      <div class="cust-kpi{{ ' is-zero' if not value }}" title="{{ hint }}"><span class="cust-kpi-value tabular">{{ value }}</span><span class="cust-kpi-label">{{ label }}</span></div>
-    {% endfor %}
-  </section>
+  {#- Kennzahlen nur mit Inhalt: eine Reihe Nullen sagt nichts und schiebt die Stammdaten nach unten. -#}
+  {% set kpis = [('Dokumente', summary.documents, 'Verknüpfte Uploads'), ('Vorgänge', summary.cases, 'Erkannte Listenzeilen'), ('Offen', summary.open_cases, 'Vorgänge mit Folgebedarf'), ('Angebote', summary.offers, 'Offene Angebotsfälle'), ('Abschlüsse', summary.closures, 'Mit dokumentiertem Beginn'), ('Stornos', summary.stornos, 'Erkannte Abgänge')] | selectattr(1) | list %}
+  {% if kpis %}
+    <section class="cust-kpis cust-kpis-{{ kpis | length }}" aria-label="Kundenzusammenfassung">
+      {% for label, value, hint in kpis %}
+        <div class="cust-kpi" title="{{ hint }}"><span class="cust-kpi-value tabular">{{ value }}</span><span class="cust-kpi-label">{{ label }}</span></div>
+      {% endfor %}
+    </section>
+  {% endif %}
 
-  <div class="grid gap-5 items-start xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+  {% set has_hints = open_tasks or possible_duplicates %}
+  <div class="grid gap-5 items-start{{ ' xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]' if has_hints }}">
     {% call card(padding='p-5 sm:p-6') %}
       <div class="section-heading">
         <div>
           <h2 class="section-title">Stammdaten</h2>
-          <p class="section-copy">Die Akte bleibt bewusst schlank und nutzt nur vorhandene Daten.</p>
         </div>
       </div>
       {% macro fact(label, value, field=none, copy=false) -%}
@@ -112,32 +113,15 @@
         {{ fact('Geburtsdatum', customer.date_of_birth.strftime('%d.%m.%Y') if customer.date_of_birth else none, 'date_of_birth') }}
         {{ fact('Vermittlernummer', customer.broker_number, 'broker_number', copy=true) }}
       </dl>
-      {% if customer.source %}<p class="form-hint mt-4">Angelegt aus: {{ source_labels.get(customer.source, customer.source) }}</p>{% endif %}
+      <p class="form-hint mt-4">{% if customer.source %}Angelegt aus: {{ source_labels.get(customer.source, customer.source) }} · {% endif %}Zuletzt geändert {{ customer.updated_at | local_dt('%d.%m.%Y, %H:%M Uhr', '–') }}</p>
     {% endcall %}
 
+    {% if has_hints %}
     {% call card(padding='p-5 sm:p-6', tone='strong') %}
       <div class="section-heading">
         <div>
-          <h2 class="section-title">Akte auf einen Blick</h2>
-          <p class="section-copy">Relevante Folgesignale aus Listen, Dokumenten und offenen Aufgaben.</p>
-        </div>
-      </div>
-      <div class="grid gap-3 sm:grid-cols-2 mt-5">
-        <div class="ops-meta-item">
-          <span class="ops-meta-label">Offene Aufgaben</span>
-          <span class="ops-meta-value">{{ open_tasks | length }}</span>
-        </div>
-        <div class="ops-meta-item">
-          <span class="ops-meta-label">Timeline-Ereignisse</span>
-          <span class="ops-meta-value">{{ timeline_events | length }}</span>
-        </div>
-        <div class="ops-meta-item">
-          <span class="ops-meta-label">Dokumentverknüpfungen</span>
-          <span class="ops-meta-value">{{ doc_links | length }}</span>
-        </div>
-        <div class="ops-meta-item">
-          <span class="ops-meta-label">Letzte Änderung</span>
-          <span class="ops-meta-value">{{ customer.updated_at | local_dt('%d.%m.%Y %H:%M', '-') }}</span>
+          <h2 class="section-title">Zu erledigen</h2>
+          <p class="section-copy">Offene Aufgaben und mögliche doppelte Akten zu diesem Kunden.</p>
         </div>
       </div>
       {% if possible_duplicates %}
@@ -167,6 +151,7 @@
         </div>
       {% endif %}
     {% endcall %}
+    {% endif %}
   </div>
 
   {% if leipziger_entries %}

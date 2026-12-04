@@ -53,7 +53,7 @@ def test_customer_detail_last_change_in_local_time(app, office):
         _db.session.commit()
         cid = c.id
     page = login(app, "admin-a@example.com").get(f"/customers/{cid}").get_data(as_text=True)
-    assert "01.07.2026 12:00" in page  # 10:00 UTC = 12:00 Sommerzeit Europe/Berlin
+    assert "01.07.2026, 12:00 Uhr" in page  # 10:00 UTC = 12:00 Sommerzeit Europe/Berlin
 
 
 def test_pasted_mail_without_model_is_recognized_locally(app, office):

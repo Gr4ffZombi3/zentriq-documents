@@ -1,6 +1,8 @@
 """Startseite: "/" leitet rollenabhaengig weiter; /uebersicht ist die persoenliche Uebersicht
 fuer Buero-Rollen (SUPER_ADMIN erreicht sie nicht - Rollen-Hook in app/auth/permissions.py)."""
 
+from datetime import time, timedelta
+
 from flask import Blueprint, abort, current_app, redirect, render_template, url_for
 from flask_login import current_user, login_required
 
@@ -24,6 +26,52 @@ def home():
     if welcome.should_show_welcome():
         return render_template("auth/welcome.html")
     return current_app.login_manager.unauthorized()
+
+
+AGENDA_LIMIT = 8
+CALLBACK_PREVIEW = 5
+
+
+def _today_agenda(today, now) -> dict:
+    """Termine von heute fuer die Startseite: Mitarbeiter sehen ihre eigenen, Buero-Admins alle des Bueros.
+    Ohne Termine heute: der naechste Termin als Ausblick. Eine Abfrage je Teil, keine Kalenderdaten fremder Bueros
+    (Mandantenfilter)."""
+    from app.services import calendar as cal
+    from app.services.timetracking.clock import local_to_utc_naive
+
+    start = local_to_utc_naive(today, time.min)
+    end = start + timedelta(days=1)
+    mine_only = not current_user.is_office_admin
+    events = cal.events_between(start, end, assignee_ids=[current_user.id] if mine_only else None, include_cancelled=False)
+    items = []
+    for event in events:
+        local_start, local_end = to_local(event.starts_at), to_local(event.ends_at)
+        items.append({
+            "id": event.id,
+            "time": local_start.strftime("%H:%M"),
+            "end": local_end.strftime("%H:%M"),
+            "title": event.title,
+            "customer": {"id": event.customer.id, "name": event.customer.name} if event.customer is not None else None,
+            "assignee": None if mine_only else cal.member_name(event.assignee),
+            "location": cal.LOCATION_KINDS.get(event.location_kind or ""),
+            "past": event.ends_at <= now,
+            "current": event.starts_at <= now < event.ends_at,
+        })
+    upcoming = None
+    if not items:
+        nxt = cal.upcoming(limit=1, assignee_id=current_user.id if mine_only else None)
+        if nxt:
+            ev_start = to_local(nxt[0].starts_at)
+            upcoming = {"title": nxt[0].title, "day": ev_start.date(), "time": ev_start.strftime("%H:%M")}
+    remaining = sum(1 for item in items if not item["past"])
+    return {"events": items[:AGENDA_LIMIT], "more": max(0, len(items) - AGENDA_LIMIT), "total": len(items),
+            "remaining": remaining, "mine_only": mine_only, "upcoming": upcoming}
+
+
+def _open_callbacks():
+    from app.services import customer_notes
+
+    return customer_notes.open_callbacks(limit=CALLBACK_PREVIEW), customer_notes.open_callback_count()
 
 
 def _greeting(now) -> str:
@@ -75,8 +123,14 @@ def overview():
             "pending_requests": TimeCorrectionRequest.query.filter_by(status=CorrectionRequestStatus.PENDING).count(),
         }
 
+    agenda = _today_agenda(today, now)
+    callbacks, callback_total = _open_callbacks()
+
     return render_template(
         "portal/overview.html",
+        agenda=agenda,
+        callbacks=callbacks,
+        callback_total=callback_total,
         greeting=_greeting(now),
         first_name=_first_name(current_user),
         today=today,

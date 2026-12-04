@@ -1,70 +1,141 @@
 {% extends "base.html" %}
+{% from "ui/icons.html" import icon %}
 {% block title %}Start – Zentriq{% endblock %}
 {% block content %}
 {% set status = state.status %}
-{# Startseite, keine Funktionssammlung: Begruessung und die drei taeglichen Einstiege. #}
-<div class="page-shell page-shell-narrow">
-  <header class="dash-head">
-    <h1 class="dash-greeting">{{ greeting }}{% if first_name %}, {{ first_name }}{% endif %}</h1>
-    <p class="dash-date">{{ today | weekday_long }}, {{ today.day }}. {{ today | month_name }}</p>
+{# Startseite "Heute": was heute ansteht (Termine, offene Rueckrufe) zuerst, Werkzeuge kompakt daneben. #}
+<div class="page-shell">
+  <header class="today-head">
+    <div>
+      <h1 class="dash-greeting">{{ greeting }}{% if first_name %}, {{ first_name }}{% endif %}</h1>
+      <p class="dash-date">{{ today | weekday_long }}, {{ today.day }}. {{ today | month_name }}</p>
+    </div>
+    <div class="today-actions">
+      <a class="btn btn-secondary" href="{{ url_for('customers.list_customers') }}">{{ icon('search', class='w-4 h-4') }}Kunde suchen</a>
+      <a class="btn btn-primary" href="{{ url_for('calendar.index') }}">{{ icon('calendar', class='w-4 h-4') }}Kalender öffnen</a>
+    </div>
   </header>
 
-  <section class="panel" aria-label="Schnellzugriff">
-    <ul class="start-list">
-      <li class="start-row">
-        <div class="start-text">
-          <h2 class="start-name">Leipziger Liste</h2>
-          <p class="start-meta">
-            {% if not has_list %}
-              Es liegt noch keine ausgewertete Liste vor.
-            {% elif not has_own_number and not office %}
-              Keine Vermittlernummer hinterlegt.
-            {% elif office and not has_own_number %}
-              {{ office.todo_total }} {{ 'offener Vorgang' if office.todo_total == 1 else 'offene Vorgänge' }} im Büro
-            {% else %}
-              {{ own_todo }} {{ 'offener Vorgang' if own_todo == 1 else 'offene Vorgänge' }}{% if office %} · Büro gesamt {{ office.todo_total }}{% endif %}
+  <div class="today-grid">
+    <div class="today-main">
+      <section class="panel today-panel" aria-labelledby="today-agenda-title" data-today-agenda>
+        <header class="today-panel-head">
+          <h2 id="today-agenda-title" class="panel-title">{{ 'Meine Termine heute' if agenda.mine_only else 'Termine heute im Büro' }}</h2>
+          {% if agenda.total %}<span class="today-count">{{ agenda.remaining }} von {{ agenda.total }} noch offen</span>{% endif %}
+        </header>
+        {% if agenda.events %}
+          <ol class="today-agenda">
+            {% for item in agenda.events %}
+              <li class="today-event{{ ' is-past' if item.past }}{{ ' is-now' if item.current }}">
+                <time class="today-time">{{ item.time }}<span><span class="today-time-sep">–</span>{{ item.end }}</span></time>
+                <div class="today-event-body">
+                  <p class="today-event-title">
+                    {{ item.title }}
+                    {% if item.current %}<span class="state-tag state-tag-info">läuft</span>{% endif %}
+                  </p>
+                  <p class="today-event-meta">
+                    {% if item.customer %}<a href="{{ url_for('customers.detail', customer_id=item.customer.id) }}">{{ item.customer.name }}</a>{% endif %}
+                    {% if item.location %}<span>{{ item.location }}</span>{% endif %}
+                    {% if item.assignee %}<span>{{ item.assignee }}</span>{% endif %}
+                  </p>
+                </div>
+              </li>
+            {% endfor %}
+          </ol>
+          {% if agenda.more %}<p class="today-more"><a href="{{ url_for('calendar.index') }}">{{ agenda.more }} weitere im Kalender</a></p>{% endif %}
+        {% else %}
+          <div class="today-empty">
+            <p>Heute stehen keine Termine an.</p>
+            {% if agenda.upcoming %}
+              <p class="today-empty-next">Nächster Termin: {{ agenda.upcoming.title }} am {{ agenda.upcoming.day | weekday_short }}, {{ agenda.upcoming.day.strftime('%d.%m.') }} um {{ agenda.upcoming.time }} Uhr</p>
             {% endif %}
-          </p>
-        </div>
-        <a class="btn btn-secondary" href="{{ url_for('leipziger.index') }}">Öffnen</a>
-      </li>
+          </div>
+        {% endif %}
+      </section>
 
-      <li class="start-row">
-        <div class="start-text">
-          <h2 class="start-name">Memo</h2>
-          <p class="start-meta">Sprachnachricht transkribieren und Text kopieren.</p>
-        </div>
-        <a class="btn btn-secondary" href="{{ url_for('dashboard.index') }}">Sprachnachricht hochladen</a>
-      </li>
+      <section class="panel today-panel" aria-labelledby="today-callbacks-title" data-today-callbacks>
+        <header class="today-panel-head">
+          <h2 id="today-callbacks-title" class="panel-title">Offene Rückrufe</h2>
+          {% if callback_total %}<span class="today-count">{{ callback_total }}</span>{% endif %}
+        </header>
+        {% if callbacks %}
+          <ul class="today-list">
+            {% for cb in callbacks %}
+              <li>
+                <div class="today-list-body">
+                  {% if cb.customer and cb.customer.id %}
+                    <a class="today-list-title" href="{{ url_for('customers.detail', customer_id=cb.customer.id) }}">{{ cb.customer.name }}</a>
+                  {% else %}
+                    <span class="today-list-title">Ohne Kundenakte</span>
+                  {% endif %}
+                  <span class="today-list-meta">{{ cb.topic or 'Rückruf' }}</span>
+                </div>
+                <span class="today-list-when">{{ cb.when }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+          {% if callback_total > callbacks | length %}<p class="today-more"><a href="{{ url_for('zentriq.index') }}">Alle {{ callback_total }} Rückrufe im Assistenten</a></p>{% endif %}
+        {% else %}
+          <div class="today-empty"><p>Keine offenen Rückrufe.</p></div>
+        {% endif %}
+      </section>
+    </div>
 
-      <li class="start-row">
-        <div class="start-text">
-          <h2 class="start-name">Zeiterfassung</h2>
-          {% set presence_label = {'in': 'Anwesend', 'break': 'In Pause'}.get(status, 'Abwesend') %}
-          <p class="start-meta">
+    <aside class="today-side" aria-label="Schnellzugriff">
+      <section class="panel today-panel">
+        <header class="today-panel-head"><h2 class="panel-title">Zeiterfassung</h2></header>
+        {% set presence_label = {'in': 'Anwesend', 'break': 'In Pause'}.get(status, 'Abwesend') %}
+        <div class="today-side-body">
+          <p class="today-side-meta">
             <span class="presence-dot presence-{{ status if status in ('in', 'break') else 'out' }}">{{ presence_label }}</span>
             · {{ today_summary.net_seconds | duration }} Std. heute
           </p>
+          <form method="post" action="{{ url_for('timetracking.clock_in' if status == 'out' else 'timetracking.clock_out') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ url_for('portal.overview') }}">
+            <button type="submit" class="btn {{ 'btn-primary' if status == 'out' else 'btn-secondary' }} today-side-btn">{{ 'Einstempeln' if status == 'out' else 'Ausstempeln' }}</button>
+          </form>
         </div>
-        <form method="post" action="{{ url_for('timetracking.clock_in' if status == 'out' else 'timetracking.clock_out') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <input type="hidden" name="next" value="{{ url_for('portal.overview') }}">
-          <button type="submit" class="btn btn-primary">{{ 'Einstempeln' if status == 'out' else 'Ausstempeln' }}</button>
-        </form>
-      </li>
-    </ul>
-  </section>
+      </section>
 
-  {% if office %}
-    <p class="start-office">
-      <span class="start-office-label">Büro heute</span>
-      <span>{{ office.present }} von {{ office.members }} anwesend</span>
-      {% if office.on_break %}<span>{{ office.on_break }} in Pause</span>{% endif %}
-      {% if office.pending_requests %}
-        <a href="{{ url_for('timetracking.requests') }}">{{ office.pending_requests }} {{ 'offener Korrekturantrag' if office.pending_requests == 1 else 'offene Korrekturanträge' }}</a>
-      {% endif %}
-      <a href="{{ url_for('timetracking.team') }}">Team</a>
-    </p>
-  {% endif %}
+      <section class="panel today-panel">
+        <ul class="today-links">
+          <li>
+            <a href="{{ url_for('leipziger.index') }}">
+              <span class="today-link-name">Leipziger Liste</span>
+              <span class="today-link-meta">
+                {% if not has_list %}Noch keine ausgewertete Liste
+                {% elif not has_own_number and not office %}Keine Vermittlernummer hinterlegt
+                {% elif office and not has_own_number %}{{ office.todo_total }} {{ 'offener Vorgang' if office.todo_total == 1 else 'offene Vorgänge' }} im Büro
+                {% else %}{{ own_todo }} {{ 'offener Vorgang' if own_todo == 1 else 'offene Vorgänge' }}{% if office %} · Büro {{ office.todo_total }}{% endif %}{% endif %}
+              </span>
+            </a>
+          </li>
+          <li>
+            <a href="{{ url_for('dashboard.index') }}">
+              <span class="today-link-name">Memo</span>
+              <span class="today-link-meta">Sprachnachricht in Text umwandeln</span>
+            </a>
+          </li>
+          {% if office %}
+            <li>
+              <a href="{{ url_for('timetracking.team') }}">
+                <span class="today-link-name">Büro heute</span>
+                <span class="today-link-meta">{{ office.present }} von {{ office.members }} anwesend{% if office.on_break %} · {{ office.on_break }} in Pause{% endif %}</span>
+              </a>
+            </li>
+            {% if office.pending_requests %}
+              <li>
+                <a href="{{ url_for('timetracking.requests') }}">
+                  <span class="today-link-name">Korrekturanträge</span>
+                  <span class="today-link-meta">{{ office.pending_requests }} {{ 'wartet' if office.pending_requests == 1 else 'warten' }} auf Ihre Entscheidung</span>
+                </a>
+              </li>
+            {% endif %}
+          {% endif %}
+        </ul>
+      </section>
+    </aside>
+  </div>
 </div>
 {% endblock %}

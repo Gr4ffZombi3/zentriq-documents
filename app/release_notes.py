@@ -18,6 +18,15 @@ from datetime import date
 RELEASE_NOTES = (
     {
         "date": date(2026, 12, 4),
+        "title": "Startseite „Heute“, schnellere Kundensuche, aufgeräumte Kundenakte",
+        "text": "Die Startseite zeigt jetzt sofort Ihre Termine von heute und die offenen Rückrufe. In der Kundenliste "
+        "erscheinen die Treffer schon beim Tippen, und ein Klick auf die Zeile öffnet die Akte; auf dem Handy passt "
+        "eine ganze Liste auf den Bildschirm. Die Kundenakte zeigt nur noch Kennzahlen mit Inhalt. Im Kalender auf "
+        "dem Handy sind die Termine ohne Scrollen sichtbar.",
+        "audience": "alle",
+    },
+    {
+        "date": date(2026, 12, 4),
         "title": "Mehr Sicherheit bei der Anmeldung",
         "text": "Eine Anmeldung gilt jetzt höchstens 12 Stunden – danach bitte erneut anmelden, auch wenn Sie "
         "durchgehend gearbeitet haben. Nach dem Abmelden lassen sich Seiten mit Kundendaten nicht mehr über "

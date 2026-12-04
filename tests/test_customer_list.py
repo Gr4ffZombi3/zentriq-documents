@@ -52,7 +52,7 @@ def test_customer_list_renders_table_with_umlauts(auth_client, db, tenant):
     body = resp.get_data(as_text=True)
     assert "Anna Beispiel" in body
     assert "Vorgänge" in body
-    assert "Öffnen" in body
+    assert "cust-row" in body and "/customers/" in body  # ganze Zeile fuehrt zur Akte (Name ist der Link)
     assert "Vorgaenge" not in body
 
 

@@ -7959,3 +7959,118 @@
     .cust-kpi:nth-child(n+4) { border-top: 1px solid var(--color-border); }
   }
 }
+
+/* Startseite "Heute" (templates/portal/overview.html): Termine und Rueckrufe zuerst, Werkzeuge daneben. */
+@layer components {
+  .today-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1.5rem; margin-bottom: 1.25rem; }
+  .today-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .today-actions .btn { display: inline-flex; align-items: center; gap: 0.45rem; }
+  .today-grid { display: grid; gap: 1rem; align-items: start; }
+  @media (min-width: 64rem) { .today-grid { grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem); } }
+  .today-main, .today-side { display: grid; gap: 1rem; min-width: 0; }
+  .today-panel { overflow: hidden; }
+  .today-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.9rem 1.15rem; border-bottom: 1px solid var(--color-border); }
+  .today-count { font-size: var(--text-meta); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+  .today-agenda, .today-list, .today-links { margin: 0; padding: 0; list-style: none; }
+  .today-event { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.75rem; padding: 0.75rem 1.15rem; border-top: 1px solid var(--color-border); }
+  .today-event:first-child { border-top: 0; }
+  .today-event.is-past { color: var(--color-text-soft); }
+  .today-event.is-past .today-event-title { color: var(--color-text-muted); font-weight: 500; }
+  .today-event.is-now { background: var(--color-primary-soft); box-shadow: inset 3px 0 0 var(--color-primary); }
+  .today-time { font-weight: 650; font-variant-numeric: tabular-nums; color: var(--color-text); }
+  .today-time span { font-weight: 450; color: var(--color-text-soft); }
+  .today-event.is-past .today-time { color: var(--color-text-soft); font-weight: 500; }
+  .today-event-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0; font-weight: 600; color: var(--color-text); overflow-wrap: anywhere; }
+  .today-event-meta { display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; margin: 0.15rem 0 0; font-size: var(--text-meta); color: var(--color-text-muted); }
+  .today-event-meta a, .today-list-title { color: var(--color-primary); font-weight: 600; text-decoration: none; }
+  .today-event-meta a:hover, a.today-list-title:hover { text-decoration: underline; }
+  .today-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.7rem 1.15rem; border-top: 1px solid var(--color-border); }
+  .today-list li:first-child { border-top: 0; }
+  .today-list-body { display: grid; gap: 0.1rem; min-width: 0; }
+  .today-list-meta { font-size: var(--text-meta); color: var(--color-text-muted); overflow-wrap: anywhere; }
+  .today-list-when { flex: none; font-size: var(--text-meta); color: var(--color-text-soft); }
+  .today-more { margin: 0; padding: 0.65rem 1.15rem; border-top: 1px solid var(--color-border); font-size: var(--text-meta); }
+  .today-more a { color: var(--color-primary); font-weight: 600; text-decoration: none; }
+  .today-empty { padding: 1.1rem 1.15rem; color: var(--color-text-muted); }
+  .today-empty p { margin: 0; }
+  .today-empty-next { margin-top: 0.35rem !important; font-size: var(--text-meta); color: var(--color-text-soft); }
+  .today-side-body { display: grid; gap: 0.75rem; padding: 0.9rem 1.15rem 1.1rem; }
+  .today-side-meta { margin: 0; color: var(--color-text-muted); font-size: var(--text-meta); }
+  .today-side-btn { width: 100%; justify-content: center; min-height: 2.5rem; }
+  .today-links li + li { border-top: 1px solid var(--color-border); }
+  .today-links a { display: grid; gap: 0.1rem; padding: 0.8rem 1.15rem; text-decoration: none; color: inherit; }
+  .today-links a:hover { background: var(--color-surface-muted); }
+  .today-link-name { font-weight: 600; color: var(--color-text); }
+  .today-link-meta { font-size: var(--text-meta); color: var(--color-text-muted); }
+  @media (max-width: 40rem) {
+    .today-actions { width: 100%; }
+    .today-actions .btn { flex: 1 1 0; justify-content: center; min-height: 2.75rem; }
+    .today-event { grid-template-columns: 4.6rem minmax(0, 1fr); padding: 0.75rem 1rem; }
+    .today-time > span { display: block; font-size: var(--text-meta); }
+    .today-time-sep { display: none; }
+  }
+}
+
+/* Kundenliste (templates/customers/list.html): ganze Zeile anklickbar, Nullen zurueckgenommen,
+   auf dem Handy eine kompakte Zeile je Kunde statt einer Karte mit sechs Feldern. */
+@layer components {
+  .cust-table .cust-row { position: relative; cursor: pointer; }
+  .cust-table .cust-row .table-link::after { content: ""; position: absolute; inset: 0; }
+  .cust-table .cust-row .table-link:focus-visible { outline: none; }
+  .cust-table .cust-row:focus-within { box-shadow: inset 3px 0 0 var(--color-primary); }
+  .cust-table td.is-zero { color: var(--color-text-soft); }
+  [data-cust-results][aria-busy="true"] { opacity: 0.6; transition: opacity 120ms ease 120ms; }
+  @media (max-width: 47.99rem) {
+    .cust-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .cust-table, .cust-table tbody { display: block; }
+    .cust-table .cust-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.75rem; padding: 0.7rem 1rem; border-top: 1px solid var(--color-border); }
+    .cust-table .cust-row:first-child { border-top: 0; }
+    .cust-table .cust-row > * { display: block; padding: 0; border: 0; text-align: left; }
+    .cust-table .cust-row > th { grid-column: 1 / -1; font-size: 1rem; }
+    .cust-table .cust-row > td { grid-column: 1; font-size: var(--text-meta); color: var(--color-text-muted); }
+    .cust-table .cust-row > td[data-label="Telefon"] { grid-column: 2; grid-row: 2; text-align: right; color: var(--color-text); }
+    .cust-table .cust-row > td[data-label="Vermittler"],
+    .cust-table .cust-row > td[data-label="Leipziger-Vorgänge"],
+    .cust-table .cust-row > td[data-label="Memos"] { display: none; }
+    .cust-table .cust-row > td[data-label="Kundennummer"]::before { content: "Kd.-Nr. "; }
+  }
+}
+
+/* Kundenakte: nur Kennzahlen mit Inhalt, Spaltenzahl passt sich an. */
+@layer components {
+  .cust-kpis-1 { grid-template-columns: repeat(1, minmax(0, 12rem)); }
+  .cust-kpis-2 { grid-template-columns: repeat(2, minmax(0, 12rem)); }
+  .cust-kpis-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cust-kpis-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cust-kpis-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .cust-kpis-1, .cust-kpis-2 { width: max-content; max-width: 100%; }
+}
+
+/* Kalender auf dem Handy: kompakte Kopfzeile (Zeitraum + Blaettern in einer Zeile, darunter Ansicht + Filter),
+   damit die Termine sofort sichtbar sind. "Buchungslink erstellen" steht dort unter "Monat & Filter". */
+@layer components {
+  @media (max-width: 47.99rem) {
+    .cal-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; }
+    .cal-toolbar .cal-period { order: 0; grid-column: 1; grid-row: 1; flex-basis: auto; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cal-toolbar .cal-nav { grid-column: 2 / 4; grid-row: 1; justify-self: end; }
+    .cal-toolbar .cal-nav .btn { min-height: 2.5rem; padding: 0 0.75rem; }
+    .cal-toolbar .cal-nav .zs-icon-btn { width: 2.5rem; min-height: 2.5rem; }
+    .cal-toolbar .cal-views { grid-column: 1 / 3; grid-row: 2; width: 100%; }
+    .cal-toolbar .cal-views button { min-height: 2.5rem; }
+    .cal-toolbar .cal-side-toggle { grid-column: 3; grid-row: 2; width: 2.75rem; min-height: 2.5rem; justify-content: center; padding: 0; }
+    .cal-toolbar .cal-side-toggle span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .cal-toolbar .cal-booking-btn { display: none; }
+    .cal-page .cal-new + .zq-new { display: none; }
+  }
+}
+
+/* Bewusst ausserhalb von @layer: gewinnt gegen aeltere, ungelayerte Regeln (zentriq.css, Tabellen-Basis).
+   Schwebende Leisten unten rechts (Teamchat, Zeiterfassung) verdecken keinen Inhalt mehr: unten so viel Luft,
+   dass sich die letzte Zeile bzw. der letzte Knopf immer darueber scrollen laesst. */
+.app-content { padding-bottom: 5.25rem; }
+@media (max-width: 47.99rem) {
+  .cust-table .cust-row > th, .cust-table .cust-row > td { padding: 0; border: 0; background: none; }
+  .cal-page .cal-new + .zq-new { display: none; }
+  /* Dichte-Umschaltung ist mit den kompakten Handy-Zeilen ueberfluessig. */
+  .zq-views .zq-density, .zq-views .zq-density + .zq-new, .zq-views .zq-density ~ .zq-new { display: none; }
+}

@@ -237,7 +237,7 @@ def test_navigation_has_at_most_two_levels_and_marks_active_entry(app, world):
 def test_start_page_is_reduced(app, world):
     html = login(app, "dennis@example.com").get("/uebersicht").get_data(as_text=True)
     main = html.split('id="inhalt"', 1)[1]
-    for text in ("Leipziger Liste", "Sprachnachricht hochladen", "Einstempeln"):
+    for text in ("Meine Termine heute", "Offene Rückrufe", "Leipziger Liste", "Sprachnachricht in Text umwandeln", "Einstempeln"):
         assert text in main
     for hidden in ("Büro heute", "Letzte Aktivitäten", "dash-card"):
         assert hidden not in main

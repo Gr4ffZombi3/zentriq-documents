@@ -34,14 +34,14 @@
   <section class="cal-main" aria-label="Kalender">
     <header class="cal-toolbar">
       <button type="button" class="btn btn-primary btn-sm cal-new" data-cal-new>{{ icon('plus', class='h-4 w-4') }}<span>Termin buchen</span></button>{{ new_badge('termin-buchen') }}
-      {% if current_user.may_send_booking_links %}<a class="btn btn-secondary btn-sm" href="{{ url_for('calendar.booking_links') }}">Buchungslink erstellen</a>{% endif %}
+      {% if current_user.may_send_booking_links %}<a class="btn btn-secondary btn-sm cal-booking-btn" href="{{ url_for('calendar.booking_links') }}">Buchungslink erstellen</a>{% endif %}
       <div class="cal-nav">
         <button type="button" class="btn btn-secondary btn-sm" data-cal-today>Heute</button>
         <button type="button" class="zs-icon-btn" data-cal-prev aria-label="Zurück">{{ icon('chevron-right', class='h-5 w-5 cal-flip') }}</button>
         <button type="button" class="zs-icon-btn" data-cal-next aria-label="Weiter">{{ icon('chevron-right', class='h-5 w-5') }}</button>
       </div>
       <h1 class="cal-period" data-cal-period aria-live="polite"></h1>
-      <button type="button" class="btn btn-secondary btn-sm cal-side-toggle" data-cal-side-toggle aria-controls="cal-side" aria-expanded="false">{{ icon('calendar', class='h-4 w-4') }}<span>Monat &amp; Filter</span></button>
+      <button type="button" class="btn btn-secondary btn-sm cal-side-toggle" data-cal-side-toggle aria-controls="cal-side" aria-expanded="false" aria-label="Monatsübersicht und Kalenderfilter" title="Monatsübersicht und Kalenderfilter">{{ icon('calendar', class='h-4 w-4') }}<span>Monat &amp; Filter</span></button>
       <div class="cal-views" role="group" aria-label="Ansicht">
         <button type="button" data-cal-view="day">Tag</button>
         <button type="button" data-cal-view="workweek" class="cal-hide-sm">Arbeitswoche</button>

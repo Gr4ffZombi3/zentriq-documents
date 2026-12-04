@@ -12,7 +12,7 @@
   <div class="page-toolbar">
     <div>
       <h1 class="page-toolbar-title">Kunden</h1>
-      <p class="page-subtitle">Zentriq-Kundenstamm aus Leipziger Liste und Memos – zum Wiedererkennen, kein Ersatz für das HUK-System.</p>
+      <p class="page-subtitle">Kunden Ihres Büros schnell wiederfinden – Suche nach Name, Telefon- oder Kundennummer.</p>
     </div>
     <div class="page-toolbar-actions">
       <a class="btn btn-primary btn-sm" href="{{ url_for('customers.new') }}">Kunde anlegen</a>
@@ -20,13 +20,14 @@
     </div>
   </div>
 
-  <form method="get" action="{{ url_for('customers.list_customers') }}" class="customer-search" role="search">
+  <form method="get" action="{{ url_for('customers.list_customers') }}" class="customer-search" role="search" data-cust-search>
     <label class="sr-only" for="kunden-suche">Kunden suchen</label>
     <input class="field-surface" type="search" id="kunden-suche" name="q" value="{{ q }}" maxlength="60" autocomplete="off"
-           placeholder="Name, Telefonnummer oder Kundennummer suchen">
+           placeholder="Name, Telefonnummer oder Kundennummer" aria-controls="kunden-ergebnis">
     {% if current_per_page != 25 %}<input type="hidden" name="per_page" value="{{ current_per_page }}">{% endif %}
-    <button type="submit" class="btn btn-primary">Suchen</button>
+    <button type="submit" class="btn btn-primary" data-cust-submit>Suchen</button>
   </form>
+  <div id="kunden-ergebnis" data-cust-results aria-live="polite">
   {% call saved_views_bar('kunden', 'Kunden' ~ (' · „' ~ q ~ '“' if q else ''), {'q': q, 'per_page': current_per_page if current_per_page != 25 else none}) %}{% endcall %}
 
   {% if items %}
@@ -35,7 +36,7 @@
         <h2 class="panel-title">{{ 'Treffer für „' ~ q ~ '“' if q else 'Alle Kunden' }} <span class="count-tag">{{ pagination.total }}</span></h2>
       </header>
       <div class="table-wrap">
-        <table class="data-table data-table-fit table-stack-md">
+        <table class="data-table data-table-fit cust-table">
           <thead>
             <tr>
               <th scope="col">Name</th>
@@ -45,14 +46,13 @@
               <th scope="col">Vermittler</th>
               <th scope="col" class="num">Leipziger-Vorgänge</th>
               <th scope="col" class="num">Memos</th>
-              <th scope="col"><span class="sr-only">Aktion</span></th>
             </tr>
           </thead>
           <tbody>
             {% for item in items %}
               {% set customer = item.customer %}
-              <tr>
-                <th scope="row" class="cell-strong stack-full">
+              <tr class="cust-row">
+                <th scope="row" class="cell-strong">
                   <a class="table-link" href="{{ url_for('customers.detail', customer_id=customer.id, von=request.full_path.rstrip('?')) }}" data-zq-panel>{{ customer.name }}</a>
                   {% if item.possible_duplicates %} {{ badge('Mögliche Dublette', variant='warning') }}{% endif %}
                 </th>
@@ -60,9 +60,8 @@
                 <td class="tabular-nums whitespace-nowrap" data-label="Telefon">{{ customer.phone or '–' }}</td>
                 <td data-label="PLZ / Ort">{{ ((customer.postal_code or '') ~ ' ' ~ (customer.city or '')).strip() or '–' }}</td>
                 <td class="tabular-nums whitespace-nowrap" data-label="Vermittler">{{ customer.broker_number or '–' }}</td>
-                <td class="num tabular-nums" data-label="Leipziger-Vorgänge">{{ item.leipziger_count }}</td>
-                <td class="num tabular-nums" data-label="Memos">{{ item.memo_count }}</td>
-                <td class="row-actions"><a class="table-action" href="{{ url_for('customers.detail', customer_id=customer.id, von=request.full_path.rstrip('?')) }}" data-zq-panel>Öffnen</a></td>
+                <td class="num tabular-nums{{ ' is-zero' if not item.leipziger_count }}" data-label="Leipziger-Vorgänge">{{ item.leipziger_count or '–' }}</td>
+                <td class="num tabular-nums{{ ' is-zero' if not item.memo_count }}" data-label="Memos">{{ item.memo_count or '–' }}</td>
               </tr>
             {% endfor %}
           </tbody>
@@ -102,5 +101,37 @@
       {% endcall %}
     {% endif %}
   {% endif %}
+  </div>
 </div>
+<script>
+  // Suche beim Tippen (kurz verzoegert): nur der Ergebnisbereich wird ersetzt, die Adresse bleibt teilbar.
+  // Ohne JavaScript bleibt das Formular mit "Suchen" voll funktionsfaehig.
+  (function () {
+    var form = document.querySelector("[data-cust-search]"), box = document.querySelector("[data-cust-results]");
+    if (!form || !box || !window.fetch || !window.DOMParser) return;
+    var input = form.querySelector("input[name=q]"), timer = null, seq = 0, last = input.value;
+    form.querySelector("[data-cust-submit]").classList.add("cust-submit-js");
+    function run() {
+      var q = input.value.trim();
+      if (q === last) return;
+      last = q;
+      var params = new URLSearchParams(new FormData(form));
+      if (!q) params.delete("q");
+      var url = form.action + (params.toString() ? "?" + params : "");
+      var mine = ++seq;
+      box.setAttribute("aria-busy", "true");
+      fetch(url, {headers: {"X-Zentriq-Fetch": "1", "Accept": "text/html"}, credentials: "same-origin"})
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+        .then(function (html) {
+          if (mine !== seq) return;
+          var next = new DOMParser().parseFromString(html, "text/html").querySelector("[data-cust-results]");
+          if (next) { box.innerHTML = next.innerHTML; history.replaceState(null, "", url); }
+        })
+        .catch(function () { if (mine === seq) form.submit(); })
+        .finally(function () { if (mine === seq) box.removeAttribute("aria-busy"); });
+    }
+    input.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(run, 250); });
+    form.addEventListener("submit", function (e) { e.preventDefault(); clearTimeout(timer); last = null; run(); });
+  })();
+</script>
 {% endblock %}

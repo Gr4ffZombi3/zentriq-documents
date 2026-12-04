@@ -18,6 +18,15 @@ from datetime import date
 RELEASE_NOTES = (
     {
         "date": date(2026, 12, 4),
+        "title": "Ruhigeres, einheitliches Erscheinungsbild",
+        "text": "Knöpfe, Eingabefelder, Tabellen und Karten sehen jetzt auf allen Seiten gleich aus und sind gleich "
+        "groß. In der Kundenakte haben alle Bereiche dieselbe Überschrift, leere Bereiche einen kurzen Hinweis. Auf "
+        "dem Handy liegt der Knopf „Termin buchen“ nicht mehr über der Stempeluhr. Mit der Tastatur ist jederzeit "
+        "sichtbar, wo Sie sich gerade befinden.",
+        "audience": "alle",
+    },
+    {
+        "date": date(2026, 12, 4),
         "title": "Startseite „Heute“, schnellere Kundensuche, aufgeräumte Kundenakte",
         "text": "Die Startseite zeigt jetzt sofort Ihre Termine von heute und die offenen Rückrufe. In der Kundenliste "
         "erscheinen die Treffer schon beim Tippen, und ein Klick auf die Zeile öffnet die Akte; auf dem Handy passt "

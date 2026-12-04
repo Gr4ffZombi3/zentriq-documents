@@ -140,14 +140,22 @@
     var tabs = loadTabs();
     tabBar.textContent = "";
     tabBar.hidden = !tabs.length;
-    var icons = { kunde: "👤", kalender: "📅", angebot: "🚗" };
+    // Linien-Icons wie in der restlichen Oberflaeche (statt Emojis); feste Pfade, keine Nutzerdaten.
+    var icons = {
+      kunde: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
+      kalender: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+      angebot: '<path d="M5 17h14M6 17l1.5-5h9L18 17M7 17v2M17 17v2"/><circle cx="8" cy="14.5" r=".5"/><circle cx="16" cy="14.5" r=".5"/>'
+    };
     tabs.forEach(function (tab) {
       var item = el("div", "zq-tab" + (tab.path === here ? " is-active" : "") + (tab.dirty ? " is-dirty" : ""));
       var link = el("a", "zq-tab-link");
       link.href = tab.url;
       link.title = tab.title + (tab.dirty ? " – ungespeicherte Eingaben" : "");
       if (tab.path === here) link.setAttribute("aria-current", "page");
-      link.appendChild(el("span", "zq-tab-ico", icons[tab.kind] || "•")).setAttribute("aria-hidden", "true");
+      var ico = link.appendChild(el("span", "zq-tab-ico"));
+      ico.setAttribute("aria-hidden", "true");
+      ico.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+        (icons[tab.kind] || '<circle cx="12" cy="12" r="3"/>') + "</svg>";
       link.appendChild(el("span", "zq-tab-title", tab.title));
       if (tab.dirty) link.appendChild(el("span", "zq-tab-dot", "●")).setAttribute("aria-label", "ungespeichert");
       link.addEventListener("click", function (ev) {

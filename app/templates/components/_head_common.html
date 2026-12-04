@@ -25,6 +25,8 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css', v=_rev('css/app.css') if _rev else '20261001-layout-1') }}">
 {# ZentriqAI-Oberflaeche (Seitenleiste, Chat, Zeiterfassungsmodul) - eigene Datei, kein Tailwind-Build noetig. #}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/zentriq.css', v=_rev('css/zentriq.css') if _rev else '1') }}">
+{# Designsystem (Typografie, Abstaende, Komponenten) - zuletzt geladen, verbindliche Basis. #}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css', v=_rev('css/design-system.css') if _rev else '1') }}">
 {# Favicon: SVG fuer aktuelle Browser, ICO/PNG als Rueckfall; ?v= aus dem Dateiinhalt. #}
 <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg', v=_rev('img/favicon.svg') if _rev else '1') }}" type="image/svg+xml">
 <link rel="icon" href="{{ url_for('static', filename='img/favicon-32.png', v=_rev('img/favicon-32.png') if _rev else '1') }}" type="image/png" sizes="32x32">

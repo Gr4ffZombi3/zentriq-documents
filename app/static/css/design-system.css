@@ -1,0 +1,396 @@
+/* ==========================================================================================
+   Zentriq Designsystem (2026-12) – verbindliche Basis fuer Typografie, Abstaende und
+   wiederverwendbare Komponenten.
+
+   Warum eine eigene, zuletzt geladene Datei? tailwind_source.css enthaelt mehrere
+   Gestaltungs-Generationen (z. B. .btn 32x, .page-shell 7x definiert), zentriq.css legt
+   ungelayert weitere Regeln darueber. Diese Datei ist die EINE Stelle, an der Groessen und
+   Komponentenoptik festgelegt werden. Neue Seiten nutzen nur diese Klassen und Tailwind-
+   Utilities - keine seitenbezogenen Sonderregeln fuer Buttons, Felder, Karten oder Tabellen.
+
+   Farben: ausschliesslich die Tokens aus tailwind_source.css (@theme / .dark), damit Hell-
+   und Dunkelmodus automatisch stimmen. Keine Verlaeufe, kein Glas, keine Leuchteffekte.
+
+   Skala
+   - Schrift:   12 (Meta, Tabellenkopf, Badges) · 14 (Text, Bedienelemente) ·
+                16 (Karten-/Abschnittstitel) · 22 (Seitentitel)
+   - Schnitte:  400 Text · 500 Navigation/Labels · 600 Titel und Buttons
+   - Abstand:   4-px-Raster; Karteninnenabstand 20 px, Abstand zwischen Bloecken 24 px
+                (Handy 16 px), Seitenrand 32 px (Handy 16 px)
+   - Hoehen:    Bedienelemente 36 px (klein 32 px, gross 40 px); bei Touch mind. 44 px
+   - Radien:    8 px Bedienelemente · 10 px Karten und Dialoge · rund fuer Badges
+   ========================================================================================== */
+
+:root {
+  --text-page-title: 1.375rem;
+  --text-section-title: 1rem;
+  --text-body: 0.875rem;
+  --text-table: 0.875rem;
+  --text-label: 0.875rem;
+  --text-meta: 0.75rem;
+  --radius-sm: 8px;
+  --radius-md: 8px;
+  --radius-card: 10px;
+  --radius-panel: 10px;
+  --radius-lg: 10px;
+
+  --ds-control-h: 2.25rem;
+  --ds-control-h-sm: 2rem;
+  --ds-control-h-lg: 2.5rem;
+  --ds-card-pad: 1.25rem;
+  --ds-gap: 1.5rem;
+  --ds-gutter: 2rem;
+  --ds-focus: 0 0 0 3px var(--color-primary-soft);
+}
+@media (max-width: 47.99rem) {
+  :root { --ds-gap: 1rem; --ds-gutter: 1rem; --ds-card-pad: 1rem; }
+}
+
+/* --- Grundtypografie ----------------------------------------------------------------------- */
+body {
+  font-size: var(--text-body);
+  line-height: 1.5;
+  color: var(--color-text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3, h4 { letter-spacing: 0; }
+.tabular, td, .cal-time, time { font-variant-numeric: tabular-nums; }
+
+/* Seitentitel: eine Groesse fuer alle Seiten */
+.page-toolbar-title, .page-title, h1.cust-name, h1.dash-greeting, h1.cal-period, .zn-greeting h1, main h1:not([class]) {
+  font-size: var(--text-page-title);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+.page-subtitle, .page-description, .section-copy, .panel-description {
+  font-size: var(--text-body);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  margin-top: 0.25rem;
+}
+.page-eyebrow, .zs-section-title {
+  font-size: var(--text-meta);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-text-soft);
+}
+
+/* Komponenten liegen in @layer components: Sie gewinnen gegen die aelteren Komponentenregeln
+   (gleiche Ebene, spaeter geladen), Tailwind-Utilities wie hidden / lg:hidden behalten aber
+   Vorrang - sonst wuerden z. B. nur auf dem Handy gedachte Knoepfe am Desktop erscheinen. */
+@layer components {
+/* --- Seitenlayout -------------------------------------------------------------------------- */
+.app-content {
+  padding: var(--ds-gutter) var(--ds-gutter) 5.5rem;
+}
+.page-shell, .page-shell-wide, .page-shell-narrow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-gap);
+  width: 100%;
+  margin-inline: auto;
+  min-width: 0;
+}
+.page-shell { max-width: var(--content-max-width, 86rem); }
+.page-shell-wide { max-width: var(--content-wide-max-width, 92rem); }
+.page-shell-narrow { max-width: 52rem; }
+
+/* Seitenkopf: Titel links, Aktionen rechts, die Hauptaktion zuletzt (primaer) */
+.page-toolbar, .page-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.page-toolbar-actions, .page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* --- Buttons ------------------------------------------------------------------------------- */
+.btn {
+  /* kein display: sichtbar/versteckt bestimmen die bestehenden Regeln (z. B. Knoepfe nur fuers Handy) */
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--ds-control-h);
+  height: auto;
+  padding: 0 0.875rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-body);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.btn svg { width: 1rem; height: 1rem; flex: none; }
+.btn-sm { min-height: var(--ds-control-h-sm); padding: 0 0.75rem; font-size: var(--text-body); }
+.btn-lg { min-height: var(--ds-control-h-lg); padding: 0 1.125rem; }
+
+.btn-primary { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
+.btn-primary:hover { background: var(--color-primary-hover); border-color: var(--color-primary-hover); color: var(--color-on-primary); }
+.btn-secondary { background: var(--color-surface); border-color: var(--color-border-strong); color: var(--color-text); }
+.btn-secondary:hover { background: var(--color-surface-muted); border-color: var(--color-field-border); color: var(--color-text); }
+.btn-ghost, .btn-plain { background: transparent; border-color: transparent; color: var(--color-text-muted); }
+.btn-ghost:hover, .btn-plain:hover { background: var(--color-surface-strong); color: var(--color-text); }
+.btn-plain-primary { color: var(--color-primary); }
+.btn-danger { background: var(--color-error); border-color: var(--color-error); color: #fff; }
+.btn-danger-text { color: var(--color-error-text); }
+.btn:disabled, .btn[aria-disabled="true"], .btn.is-disabled { opacity: 0.55; cursor: not-allowed; }
+.btn[aria-busy="true"] { cursor: progress; }
+
+/* Gruppe gleichartiger Umschalter (Ansicht Tag/Woche/Monat, Kompakt/Geraeumig) */
+.segmented, .cal-views, .view-switch {
+  display: inline-flex;
+  min-height: var(--ds-control-h);
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+/* --- Eingabefelder ------------------------------------------------------------------------- */
+.field-label, label.field-label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: var(--text-label);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-text);
+}
+.field-hint, .field-help { font-size: var(--text-meta); color: var(--color-text-soft); margin-top: 0.25rem; }
+.field-surface,
+input.field-surface, select.field-surface, textarea.field-surface {
+  min-height: var(--ds-control-h);
+  padding: 0.4375rem 0.75rem;
+  border: 1px solid var(--color-field-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-body);
+  line-height: 1.4;
+  box-shadow: none;
+}
+textarea.field-surface { min-height: 5.5rem; padding-block: 0.5rem; }
+.field-surface::placeholder { color: var(--color-text-soft); opacity: 1; }
+.field-surface:focus, .field-surface:focus-within {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: var(--ds-focus);
+}
+.field-surface[aria-invalid="true"], .field-error .field-surface { border-color: var(--color-error); }
+.field-error-text, .form-error { font-size: var(--text-meta); color: var(--color-error-text); margin-top: 0.25rem; }
+
+/* --- Karten -------------------------------------------------------------------------------- */
+.panel, .surface-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 1px 2px var(--color-shadow);
+  min-width: 0;
+}
+.surface-card-muted, .surface-card-strong { background: var(--color-surface); }
+.panel { overflow: hidden; }
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.75rem var(--ds-card-pad);
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+}
+/* Aktionen im Kartenkopf immer rechts gebuendelt - auch ohne eigenes .panel-actions */
+.panel-header > :is(h2, h3, div:first-child) + .btn { margin-left: auto; }
+.panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-left: auto; }
+.panel-title, .section-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: var(--text-section-title);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: var(--color-text);
+}
+.panel-meta { font-size: var(--text-meta); color: var(--color-text-soft); }
+.panel-body { padding: var(--ds-card-pad); }
+.panel-body-flush { padding: 0; }
+.panel-footer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem;
+  padding: 0.75rem var(--ds-card-pad);
+  border-top: 1px solid var(--color-border);
+}
+.section-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.5rem 1rem; }
+
+/* --- Tabellen ------------------------------------------------------------------------------ */
+.table-wrap { width: 100%; overflow-x: auto; }
+.table-wrap table, table.table, table.data-table { width: 100%; border-collapse: collapse; }
+.table-wrap thead th, table.table thead th, table.data-table thead th {
+  padding: 0.625rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  text-align: left;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.table-wrap td, table.table td, table.data-table td,
+.table-wrap tbody th, table.table tbody th, table.data-table tbody th {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-table);
+  line-height: 1.45;
+  vertical-align: middle;
+}
+.table-wrap tbody th, table.table tbody th, table.data-table tbody th { font-weight: 600; text-align: left; background: transparent; }
+.table-wrap tr:last-child :is(td, th) { border-bottom: 0; }
+.table-wrap tbody tr:hover :is(td, th) { background: var(--color-surface-muted); }
+.table-link { font-weight: 600; color: var(--color-primary); text-decoration: none; }
+.table-link:hover { text-decoration: underline; }
+
+/* --- Badges und Status --------------------------------------------------------------------- */
+.status-pill, .state-tag, .count-tag, .badge, .new-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 1.375rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 999px;
+  font-size: var(--text-meta);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.count-tag, .status-pill-muted, .state-tag-neutral { background: var(--color-surface-strong); color: var(--color-text-muted); }
+.status-pill-info, .state-tag-info, .new-badge { background: var(--color-primary-soft); color: var(--color-primary-strong); }
+.status-pill-success, .state-tag-success { background: color-mix(in srgb, var(--color-success) 14%, transparent); color: var(--color-success-text); }
+.status-pill-warning, .state-tag-warning { background: color-mix(in srgb, var(--color-warning) 16%, transparent); color: var(--color-warning-text); }
+.status-pill-danger, .state-tag-danger, .state-tag-error { background: color-mix(in srgb, var(--color-error) 14%, transparent); color: var(--color-error-text); }
+
+/* --- Meldungen ----------------------------------------------------------------------------- */
+.flash {
+  display: flex; align-items: flex-start; gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-left-width: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: var(--text-body);
+  box-shadow: 0 1px 2px var(--color-shadow);
+}
+.flash-success { border-left-color: var(--color-success); }
+.flash-error { border-left-color: var(--color-error); }
+.flash-info { border-left-color: var(--color-primary); }
+
+/* --- Leere Zustaende und Laden --------------------------------------------------------------- */
+.empty-note {
+  margin: 0;
+  padding: 1.5rem var(--ds-card-pad);
+  font-size: var(--text-body);
+  line-height: 1.5;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; gap: 0.75rem;
+  padding: 2rem var(--ds-card-pad);
+  text-align: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+}
+.empty-state-icon {
+  display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-strong); color: var(--color-text-muted);
+}
+.empty-state-icon svg { width: 1.25rem; height: 1.25rem; }
+.empty-state .text-lg { font-size: var(--text-section-title); }
+.empty-state .leading-7 { line-height: 1.5; }
+[aria-busy="true"]:not(.btn) { cursor: progress; }
+.skeleton { background: var(--color-surface-strong); border-radius: var(--radius-sm); }
+
+/* --- Dialoge ------------------------------------------------------------------------------- */
+dialog, .dialog-surface {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 12px 32px var(--color-shadow-strong);
+}
+dialog::backdrop { background: rgba(15, 20, 28, 0.45); }
+.glass-surface { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+
+/* --- Navigation: aktiver Bereich deutlich ------------------------------------------------- */
+.zs-item { font-size: var(--text-body); font-weight: 500; border-radius: var(--radius-sm); }
+.zs-item.is-active {
+  background: var(--color-surface);
+  color: var(--color-primary-strong);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--color-primary), 0 1px 2px var(--color-shadow);
+}
+.zs-item.is-active .zs-ico { color: var(--color-primary); }
+
+/* --- Tastatur: sichtbarer Fokus fuer alles Bedienbare ------------------------------------- */
+:where(a, button, summary, [role="button"], [tabindex]:not([tabindex="-1"]), input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+/* --- Bewegung reduzieren ------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@layer components {
+/* --- Touch und schmale Fenster ------------------------------------------------------------- */
+@media (pointer: coarse) {
+  .btn, .btn-sm, .field-surface { min-height: 2.75rem; }
+}
+@media (max-width: 47.99rem) {
+  .app-content { padding: 1rem 1rem 6.5rem; }
+  .page-toolbar-actions, .page-actions { width: 100%; }
+  .page-toolbar-actions > .btn, .page-actions > .btn { flex: 1 1 auto; }
+  .panel-header { padding: 0.75rem 1rem; }
+}
+
+/* Erstes Element im Karteninhalt ohne Zusatzabstand oben (aeltere Inhalte bringen mt-5 mit);
+   leere Hinweise fuellen die Karte randlos statt doppelt eingerueckt. */
+.panel-body > :first-child { margin-top: 0; }
+.panel-body > .empty-note:only-child { margin: calc(-1 * var(--ds-card-pad)); }
+}

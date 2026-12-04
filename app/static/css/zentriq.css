@@ -749,9 +749,10 @@ html.zs-collapsed .zs-kbd { display: none; }
 .cal-empty-today { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; margin: 0 0 0.6rem; padding: 0.7rem 0.9rem; border: 1px dashed var(--color-border-strong); border-radius: 0.75rem; background: var(--color-surface); }
 .cal-empty-today p { margin: 0; color: var(--color-text-muted); }
 @media (max-width: 47.99rem) {
-  .cal-page .cal-new { position: fixed; z-index: 46; right: 0.6rem; bottom: calc(3.2rem + env(safe-area-inset-bottom)); min-height: 3rem; padding: 0 1.1rem; border-radius: 999px; box-shadow: 0 6px 18px rgba(16, 24, 40, 0.25); }
-  .cal-page .cal-new + .zq-new { position: fixed; z-index: 47; right: 0.9rem; bottom: calc(5.85rem + env(safe-area-inset-bottom)); }
-  .cal-page .cal-body { padding-bottom: 4.5rem; }
+  .cal-page .cal-new { position: fixed; z-index: 46; right: 0.6rem; bottom: calc(4rem + env(safe-area-inset-bottom)); min-height: 3rem; padding: 0 1.1rem; border-radius: 999px; box-shadow: 0 4px 12px var(--color-shadow-strong); }
+  /* 4rem: ueber der Stempeluhr (44 px + Abstand), nicht darauf (Designsystem 12/2026). */
+  .cal-page .cal-new + .zq-new { position: fixed; z-index: 47; right: 0.9rem; bottom: calc(6.65rem + env(safe-area-inset-bottom)); }
+  .cal-page .cal-body { padding-bottom: 6.5rem; }
   .cal-empty-today .btn { min-height: 2.75rem; }
   /* Formular bei geoeffneter Tastatur: nur so hoch wie der sichtbare Bereich, Speichern bleibt unten sichtbar. */
   .cal-dialog { height: var(--zq-vvh, 100dvh); max-height: var(--zq-vvh, 100dvh); }

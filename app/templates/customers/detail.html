@@ -1,6 +1,7 @@
 {% extends "base_panel.html" if panel else "base.html" %}
 {% from "ui/icons.html" import icon %}
 {% from "ui/display.html" import badge, card, empty_state, page_header %}
+{% from "ui/portal.html" import panel as ui_panel %}
 {% from "ui/forms.html" import button %}
 {% block title %}{{ customer.name }} – Zentriq{% endblock %}
 {% block panel_title %}{{ customer.name }}{% endblock %}
@@ -71,12 +72,7 @@
 
   {% set has_hints = open_tasks or possible_duplicates %}
   <div class="grid gap-5 items-start{{ ' xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]' if has_hints }}">
-    {% call card(padding='p-5 sm:p-6') %}
-      <div class="section-heading">
-        <div>
-          <h2 class="section-title">Stammdaten</h2>
-        </div>
-      </div>
+    {% call ui_panel('Stammdaten') %}
       {% macro fact(label, value, field=none, copy=false) -%}
         <div>
           <dt>{{ label }}{% if field and field_sources.get(field) %} <span class="customer-source">· {{ source_labels.get(field_sources[field], field_sources[field]) }}</span>{% endif %}</dt>
@@ -117,13 +113,7 @@
     {% endcall %}
 
     {% if has_hints %}
-    {% call card(padding='p-5 sm:p-6', tone='strong') %}
-      <div class="section-heading">
-        <div>
-          <h2 class="section-title">Zu erledigen</h2>
-          <p class="section-copy">Offene Aufgaben und mögliche doppelte Akten zu diesem Kunden.</p>
-        </div>
-      </div>
+    {% call ui_panel('Zu erledigen', 'Offene Aufgaben und mögliche doppelte Akten zu diesem Kunden.') %}
       {% if possible_duplicates %}
         <div class="mt-5 flex flex-col gap-2" aria-label="Mögliche Dubletten">
           {% for duplicate in possible_duplicates %}
@@ -189,13 +179,7 @@
       </div>
     </section>
   {% elif case_rows %}
-    {% call card(padding='p-5 sm:p-6') %}
-      <div class="section-heading">
-        <div>
-          <h2 class="section-title">Leipziger Liste</h2>
-          <p class="section-copy">Alle Vorgänge dieses Kunden aus den importierten Listen, mit Dokumentbezug, Status und Rohdaten.</p>
-        </div>
-      </div>
+    {% call ui_panel('Leipziger Liste', 'Alle Vorgänge dieses Kunden aus den importierten Listen, mit Dokumentbezug, Status und Rohdaten.') %}
       <div class="ops-table-shell mt-5">
         <table class="ops-table">
           <thead>
@@ -245,7 +229,10 @@
       </div>
     {% endcall %}
   {% else %}
-    {% call empty_state('Keine zugeordneten Vorgänge', 'Dieser Kunde wurde noch in keiner Leipziger Liste erfasst.', 'file-text') %}{% endcall %}
+    <section class="panel" aria-labelledby="kunde-leipziger-leer">
+      <header class="panel-header"><h2 class="panel-title" id="kunde-leipziger-leer">Leipziger Liste <span class="count-tag">0</span></h2></header>
+      <p class="empty-note">Dieser Kunde wurde noch in keiner Leipziger Liste erfasst.</p>
+    </section>
   {% endif %}
 
   <section class="panel" aria-labelledby="kunde-notizen">
@@ -322,14 +309,8 @@
     {% endif %}
   </section>
 
-  <div class="grid gap-5 xl:grid-cols-2">
-    {% call card(padding='p-5 sm:p-6') %}
-      <div class="section-heading">
-        <div>
-          <h2 class="section-title">Dokumente</h2>
-          <p class="section-copy">Direkte Sprünge in die zugehörigen Uploads.</p>
-        </div>
-      </div>
+  <div class="grid gap-5 items-start xl:grid-cols-2">
+    {% call ui_panel('Dokumente', 'Direkte Sprünge in die zugehörigen Uploads.') %}
       {% if doc_links %}
         <div class="list-stack mt-5">
           {% set seen_ids = namespace(values=[]) %}
@@ -348,17 +329,11 @@
           {% endfor %}
         </div>
       {% else %}
-        <p class="mt-5 text-sm text-text-muted">Keine direkt verknüpften Dokumente vorhanden.</p>
+        <p class="empty-note">Keine direkt verknüpften Dokumente vorhanden.</p>
       {% endif %}
     {% endcall %}
 
-    {% call card(padding='p-5 sm:p-6') %}
-      <div class="section-heading">
-        <div>
-          <h2 class="section-title">Verlauf</h2>
-          <p class="section-copy">Zeitliche Reihenfolge der vorhandenen Kundenereignisse.</p>
-        </div>
-      </div>
+    {% call ui_panel('Verlauf', 'Zeitliche Reihenfolge der vorhandenen Kundenereignisse.') %}
       {% if timeline_events %}
         <ol class="timeline-list mt-5">
           {% for event in timeline_events %}
@@ -369,7 +344,7 @@
           {% endfor %}
         </ol>
       {% else %}
-        <p class="mt-5 text-sm text-text-muted">Noch keine Ereignisse erfasst.</p>
+        <p class="empty-note">Noch keine Ereignisse erfasst.</p>
       {% endif %}
     {% endcall %}
   </div>
